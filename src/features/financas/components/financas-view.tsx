@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { CountUp } from "@/components/shared/count-up";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { cn } from "@/lib/utils";
@@ -135,10 +136,10 @@ export function FinancasView({ entries: initialEntries, clients: initialClients,
       />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="p-4"><p className="text-sm text-muted-foreground">Entradas (total)</p><p className="mt-1 text-2xl font-bold text-success">{brl(summary.totalEntradas)}</p></Card>
-        <Card className="p-4"><p className="text-sm text-muted-foreground">Saídas (total)</p><p className="mt-1 text-2xl font-bold text-destructive">{brl(summary.totalSaidas)}</p></Card>
-        <Card className="p-4"><p className="text-sm text-muted-foreground">Saldo</p><p className={cn("mt-1 text-2xl font-bold", summary.saldo >= 0 ? "text-success" : "text-destructive")}>{brl(summary.saldo)}</p></Card>
-        <Card className="p-4"><p className="text-sm text-muted-foreground">Dívidas pendentes</p><p className="mt-1 text-2xl font-bold">{brl(summary.totalDebtsPendente)}</p><p className="text-xs text-muted-foreground">Pagas: {brl(summary.totalDebtsPaga)}</p></Card>
+        <Card className="cascade card-lift stat-lift p-4" style={{ animationDelay: "0ms" }}><p className="text-sm text-muted-foreground">Entradas (total)</p><p className="mt-1 text-2xl font-bold text-success"><CountUp value={summary.totalEntradas} format={brl} /></p></Card>
+        <Card className="cascade card-lift stat-lift p-4" style={{ animationDelay: "55ms" }}><p className="text-sm text-muted-foreground">Saídas (total)</p><p className="mt-1 text-2xl font-bold text-destructive"><CountUp value={summary.totalSaidas} format={brl} /></p></Card>
+        <Card className="cascade card-lift stat-lift p-4" style={{ animationDelay: "110ms" }}><p className="text-sm text-muted-foreground">Saldo</p><p className={cn("mt-1 text-2xl font-bold", summary.saldo >= 0 ? "text-success" : "text-destructive")}><CountUp value={summary.saldo} format={brl} /></p></Card>
+        <Card className="cascade card-lift stat-lift p-4" style={{ animationDelay: "165ms" }}><p className="text-sm text-muted-foreground">Dívidas pendentes</p><p className="mt-1 text-2xl font-bold"><CountUp value={summary.totalDebtsPendente} format={brl} /></p><p className="text-xs text-muted-foreground">Pagas: {brl(summary.totalDebtsPaga)}</p></Card>
       </div>
       <p className="text-sm text-muted-foreground">
         Neste mês: entradas {brl(monthIn)} · saídas {brl(monthOut)} · saldo {brl(monthIn - monthOut)}.
