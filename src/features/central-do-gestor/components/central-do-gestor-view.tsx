@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { CountUp } from "@/components/shared/count-up";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { contractTotal, type Client } from "@/services/finance.service";
@@ -100,17 +101,17 @@ export function CentralDoGestorView({ clients: initial }: { clients: Client[] })
       />
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <Card className="p-4">
+        <Card className="cascade card-lift stat-lift p-4" style={{ animationDelay: "0ms" }}>
           <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><Users className="h-4 w-4" /> Clientes</p>
-          <p className="mt-1 text-2xl font-bold">{initial.length}</p>
+          <p className="mt-1 text-2xl font-bold"><CountUp value={initial.length} /></p>
         </Card>
-        <Card className="p-4">
+        <Card className="cascade card-lift stat-lift p-4" style={{ animationDelay: "55ms" }}>
           <p className="text-sm text-muted-foreground">Total em contratos</p>
-          <p className="mt-1 text-2xl font-bold">{brl(totalContracts)}</p>
+          <p className="mt-1 text-2xl font-bold"><CountUp value={totalContracts} format={brl} /></p>
         </Card>
-        <Card className="p-4">
+        <Card className="cascade card-lift stat-lift p-4" style={{ animationDelay: "110ms" }}>
           <p className="text-sm text-muted-foreground">Recorrência mensal</p>
-          <p className="mt-1 text-2xl font-bold">{brl(monthlyTotal)} / mês</p>
+          <p className="mt-1 text-2xl font-bold"><CountUp value={monthlyTotal} format={(n) => `${brl(n)} / mês`} /></p>
         </Card>
       </div>
 
@@ -165,8 +166,8 @@ export function CentralDoGestorView({ clients: initial }: { clients: Client[] })
         <EmptyState icon={Briefcase} title="Nenhum cliente ainda" description="Adicione seu primeiro cliente no formulário acima." />
       ) : (
         <div className="grid gap-3 lg:grid-cols-2">
-          {initial.map((client) => (
-            <Card key={client.id}>
+          {initial.map((client, i) => (
+            <Card key={client.id} className="cascade card-lift" style={{ animationDelay: `${Math.min(i, 10) * 55}ms` }}>
               <CardContent className="flex flex-col gap-2 p-4">
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="font-semibold leading-snug">{client.name}</h3>
