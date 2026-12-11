@@ -11,6 +11,8 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CountUp } from "@/components/shared/count-up";
+import { burstConfetti } from "@/components/shared/confetti";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -253,11 +255,11 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
 
       {/* Dashboard */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        {statCards.map((s) => (
-          <Card key={s.label}>
+        {statCards.map((s, i) => (
+          <Card key={s.label} className="cascade card-lift stat-lift" style={{ animationDelay: `${Math.min(i, 10) * 55}ms` }}>
             <CardContent className="p-4">
               <p className="text-xs text-muted-foreground">{s.label}</p>
-              <p className="mt-1 text-2xl font-bold tracking-tight">{s.value}</p>
+              <p className="mt-1 text-2xl font-bold tracking-tight"><CountUp value={s.value} /></p>
             </CardContent>
           </Card>
         ))}
@@ -384,14 +386,19 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
         />
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
-          {visible.map((offer) => {
+          {visible.map((offer, idx) => {
             const days = daysRunning(offer.adsStartedOn);
             const removed = offer.adCount === 0;
+            const isFetching = offer.checkStatus === "buscando" || fetchingIds.has(offer.id);
             const chartData = [...offer.observations].sort((a, b) => a.date.localeCompare(b.date));
+            const lastIdx = chartData.length - 1;
+            const trendUp = chartData.length < 2 || chartData[lastIdx].count >= chartData[lastIdx - 1].count;
+            const lastDotColor = trendUp ? "#34D399" : "#f87171";
             return (
               <Card
                 key={offer.id}
-                className={cn(removed && "border-destructive/60 bg-destructive/5")}
+                className={cn("offer-card cascade card-lift", removed && "border-destructive/60 bg-destructive/5", isFetching && "pulling")}
+                style={{ animationDelay: `${Math.min(idx, 10) * 55}ms` }}
               >
                 <CardHeader>
                   <div className="flex items-start justify-between gap-2">
@@ -411,7 +418,7 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
                         <Badge variant="destructive">não foi possível puxar os dados</Badge>
                       )}
                       {offer.approved && (
-                        <Badge variant="success"><Check className="h-3 w-3" /> Oferta aprovada</Badge>
+                        <Badge variant="success" className="approved-badge animate-pop"><Check className="h-3 w-3" /> Oferta aprovada</Badge>
                       )}
                     </div>
                   </div>
@@ -469,6 +476,7 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
                   <div>
                     <p className="mb-1 flex items-center gap-1.5 text-sm font-medium">
                       <TrendingUp className="h-4 w-4 text-primary" /> Anúncios ativos — {offer.adCount}
+                      {!removed && offer.adCount > 0 && <span className="live-dot" aria-label="Oferta ativa" />}
                     </p>
                     {chartData.length === 0 ? (
                       <p className="text-sm text-muted-foreground">Sem histórico ainda. Registre a quantidade de anúncios abaixo.</p>
@@ -483,7 +491,24 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
                               labelFormatter={(label) => fmtDate(String(label))}
                               formatter={(value) => [`${value} anúncios`, "Anúncios ativos"]}
                             />
-                            <Line type="monotone" dataKey="count" stroke="var(--primary)" strokeWidth={2} dot={{ r: 3 }} />
+                            <Line
+                              type="monotone"
+                              dataKey="count"
+                              stroke="#FF7A2F"
+                              strokeWidth={2}
+                              animationDuration={1400}
+                              dot={(props: { cx?: number; cy?: number; index?: number }) => {
+                                const { cx, cy, index } = props;
+                                if (cx === undefined || cy === undefined || index === undefined) return <g />;
+                                if (index !== lastIdx) return <circle cx={cx} cy={cy} r={3} fill="#FF7A2F" />;
+                                return (
+                                  <g>
+                                    <circle cx={cx} cy={cy} r={6} fill={lastDotColor} opacity={0.35} className="chart-pulse-ring" />
+                                    <circle cx={cx} cy={cy} r={3.5} fill={lastDotColor} />
+                                  </g>
+                                );
+                              }}
+                            />
                           </LineChart>
                         </ResponsiveContainer>
                       </div>
@@ -569,7 +594,13 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
                     )}
                     <Button
                       variant={offer.approved ? "default" : "secondary"}
-                      onClick={() => runAction(offer, toggleOfferApprovedAction, offer.approved ? "Aprovação removida." : "Oferta aprovada.")}
+                      onClick={(e) => {
+                        if (!offer.approved) {
+                          const card = e.currentTarget.closest(".offer-card") as HTMLElement | null;
+                          if (card) burstConfetti(card);
+                        }
+                        runAction(offer, toggleOfferApprovedAction, offer.approved ? "Aprovação removida." : "Oferta aprovada.");
+                      }}
                     >
                       <BadgeCheck className="h-4 w-4" /> {offer.approved ? "Oferta aprovada" : "Aprovar oferta"}
                     </Button>
