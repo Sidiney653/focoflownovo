@@ -49,7 +49,7 @@ export function RadarDashboardCard({ items: initial, sources, configured }: Prop
   }
 
   return (
-    <Card className="flex flex-col">
+    <Card className="cascade card-lift flex flex-col" style={{ animationDelay: "330ms" }}>
       <CardHeader className="flex-row items-center justify-between space-y-0">
         <CardTitle className="flex items-center gap-2"><Radar className="h-4 w-4 text-primary" /> Anúncios hoje</CardTitle>
         <Link href="/radar" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
