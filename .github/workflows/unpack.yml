@@ -1,0 +1,25 @@
+name: Descompactar projeto FocoFlow
+on:
+  push:
+    paths: ["focoflow.zip"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descompactar o projeto na raiz do repositorio
+        run: |
+          test -f focoflow.zip || { echo "focoflow.zip nao encontrado"; exit 0; }
+          unzip -q -o focoflow.zip -d /tmp/ff
+          rm focoflow.zip
+          cp -a /tmp/ff/focoflow/. .
+      - name: Salvar no repositorio
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "FocoFlow: codigo do projeto"
+          git push

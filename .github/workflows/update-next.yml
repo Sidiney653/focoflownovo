@@ -1,0 +1,24 @@
+name: Atualizar Next.js (correcao de seguranca)
+on:
+  push:
+    paths: [".github/workflows/update-next.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install next@15.5.27 react@19.1.9 react-dom@19.1.9 --save
+      - run: npm install eslint-config-next@15.5.27 --save-dev
+      - name: Salvar no repositorio
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          git commit -m "Atualiza Next.js para 15.5.27 (correcao de seguranca)" || echo "Nada para salvar"
+          git push

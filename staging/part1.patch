@@ -1,0 +1,547 @@
+diff --git a/README.md b/README.md
+index 5c0f29d..b3abfda 100644
+--- a/README.md
++++ b/README.md
+@@ -26,2 +26,3 @@ Você precisa de 3 contas gratuitas: **GitHub**, **Supabase** e **Vercel**.
+    9. `20261008000009_radar_whatsapp_direct.sql`
++   10. `20261008000010_planning.sql`
+ 
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index b8a8ce9..fa1f35b 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -37,6 +37,9 @@ tests/sql/            Testes de comportamento do banco
+ ## Status dos módulos
+-Implementados: Autenticação, Layout/PWA, Equipe, Tarefas (lista, kanban, calendário, detalhes, checklist,
+-comentários, anexos, histórico), Notificações em tempo real, Busca global (Ctrl+K), Dashboard, Configurações, Radar Meta Ads (RSS gratuito, coleta no servidor com Service Role; usuários não conseguem inserir notícias).
++Todos os 16 itens do menu estão implementados e salvam no Supabase: Dashboard, Metas, Tarefas, Criação de Conteúdo,
++Radar de Anúncios, Planejamento, Hábitos, Notas, Finanças, Central do Gestor, Dívidas, Relatórios, Modo Foco,
++Memória, Equipe e Configurações.
+ 
+-Tabelas e RLS prontas, interface pendente: Metas, Hábitos, Planejamento, Notas, Criação de Conteúdo, Finanças,
+-Central do Gestor, Dívidas, Modo Foco, Memória, Relatórios. No menu aparecem como "Em breve", desabilitados.
++Módulos pessoais (metas, hábitos, planejamento, notas, finanças, dívidas, foco, memória) mostram só os dados do
++próprio usuário; conteúdo e tarefas são da equipe. Os módulos usam `src/features/modules/kit.tsx`
++(CRUD via Supabase com RLS, formulários e gráficos). O cronômetro do Modo Foco fica no layout e continua
++rodando ao trocar de página.
+diff --git a/src/app/(app)/central-do-gestor/page.tsx b/src/app/(app)/central-do-gestor/page.tsx
+new file mode 100644
+index 0000000..173f508
+--- /dev/null
++++ b/src/app/(app)/central-do-gestor/page.tsx
+@@ -0,0 +1,16 @@
++import type { Metadata } from "next";
++import { ManagerPage } from "@/features/modules/manager-page";
++import { getSessionContext } from "@/lib/auth/session";
++import { can } from "@/lib/permissions";
++import { createClient } from "@/lib/supabase/server";
++import { listTasks } from "@/services/tasks.service";
++import { listTeamMembers } from "@/services/team.service";
++
++export const metadata: Metadata = { title: "Central do Gestor" };
++
++export default async function Page() {
++  const ctx = await getSessionContext();
++  const supabase = await createClient();
++  const [tasks, members] = await Promise.all([listTasks(supabase, ctx.workspace.id), listTeamMembers(supabase, ctx.workspace.id)]);
++  return <ManagerPage workspaceId={ctx.workspace.id} userId={ctx.userId} tasks={tasks} members={members} seeAll={can(ctx.role, "tasks.viewAll")} />;
++}
+diff --git a/src/app/(app)/conteudo/page.tsx b/src/app/(app)/conteudo/page.tsx
+new file mode 100644
+index 0000000..88c17f1
+--- /dev/null
++++ b/src/app/(app)/conteudo/page.tsx
+@@ -0,0 +1,13 @@
++import type { Metadata } from "next";
++import { ContentPage } from "@/features/modules/content-page";
++import { getSessionContext } from "@/lib/auth/session";
++import { createClient } from "@/lib/supabase/server";
++import { listTeamMembers } from "@/services/team.service";
++
++export const metadata: Metadata = { title: "Criação de Conteúdo" };
++
++export default async function Page() {
++  const ctx = await getSessionContext();
++  const members = await listTeamMembers(await createClient(), ctx.workspace.id);
++  return <ContentPage workspaceId={ctx.workspace.id} userId={ctx.userId} role={ctx.role} members={members} />;
++}
+diff --git a/src/app/(app)/dividas/page.tsx b/src/app/(app)/dividas/page.tsx
+new file mode 100644
+index 0000000..0aba2fb
+--- /dev/null
++++ b/src/app/(app)/dividas/page.tsx
+@@ -0,0 +1,10 @@
++import type { Metadata } from "next";
++import { DebtsPage } from "@/features/modules/debts-page";
++import { getSessionContext } from "@/lib/auth/session";
++
++export const metadata: Metadata = { title: "Dívidas" };
++
++export default async function Page() {
++  const ctx = await getSessionContext();
++  return <DebtsPage workspaceId={ctx.workspace.id} userId={ctx.userId} />;
++}
+diff --git a/src/app/(app)/financas/page.tsx b/src/app/(app)/financas/page.tsx
+new file mode 100644
+index 0000000..db6a7b7
+--- /dev/null
++++ b/src/app/(app)/financas/page.tsx
+@@ -0,0 +1,10 @@
++import type { Metadata } from "next";
++import { FinancePage } from "@/features/modules/finance-page";
++import { getSessionContext } from "@/lib/auth/session";
++
++export const metadata: Metadata = { title: "Finanças" };
++
++export default async function Page() {
++  const ctx = await getSessionContext();
++  return <FinancePage workspaceId={ctx.workspace.id} userId={ctx.userId} />;
++}
+diff --git a/src/app/(app)/foco/page.tsx b/src/app/(app)/foco/page.tsx
+new file mode 100644
+index 0000000..2ed9297
+--- /dev/null
++++ b/src/app/(app)/foco/page.tsx
+@@ -0,0 +1,13 @@
++import type { Metadata } from "next";
++import { FocusPage } from "@/features/modules/focus-page";
++import { getSessionContext } from "@/lib/auth/session";
++import { createClient } from "@/lib/supabase/server";
++import { listTasks } from "@/services/tasks.service";
++
++export const metadata: Metadata = { title: "Modo Foco" };
++
++export default async function Page() {
++  const ctx = await getSessionContext();
++  const tasks = await listTasks(await createClient(), ctx.workspace.id);
++  return <FocusPage workspaceId={ctx.workspace.id} userId={ctx.userId} tasks={tasks} />;
++}
+diff --git a/src/app/(app)/habitos/page.tsx b/src/app/(app)/habitos/page.tsx
+new file mode 100644
+index 0000000..7df0eb1
+--- /dev/null
++++ b/src/app/(app)/habitos/page.tsx
+@@ -0,0 +1,10 @@
++import type { Metadata } from "next";
++import { HabitsPage } from "@/features/modules/habits-page";
++import { getSessionContext } from "@/lib/auth/session";
++
++export const metadata: Metadata = { title: "Hábitos" };
++
++export default async function Page() {
++  const ctx = await getSessionContext();
++  return <HabitsPage workspaceId={ctx.workspace.id} userId={ctx.userId} />;
++}
+diff --git a/src/app/(app)/memoria/page.tsx b/src/app/(app)/memoria/page.tsx
+new file mode 100644
+index 0000000..ec112eb
+--- /dev/null
++++ b/src/app/(app)/memoria/page.tsx
+@@ -0,0 +1,10 @@
++import type { Metadata } from "next";
++import { MemoryPage } from "@/features/modules/memory-page";
++import { getSessionContext } from "@/lib/auth/session";
++
++export const metadata: Metadata = { title: "Memória" };
++
++export default async function Page() {
++  const ctx = await getSessionContext();
++  return <MemoryPage workspaceId={ctx.workspace.id} userId={ctx.userId} />;
++}
+diff --git a/src/app/(app)/metas/page.tsx b/src/app/(app)/metas/page.tsx
+new file mode 100644
+index 0000000..4a35ea3
+--- /dev/null
++++ b/src/app/(app)/metas/page.tsx
+@@ -0,0 +1,10 @@
++import type { Metadata } from "next";
++import { GoalsPage } from "@/features/modules/goals-page";
++import { getSessionContext } from "@/lib/auth/session";
++
++export const metadata: Metadata = { title: "Metas" };
++
++export default async function Page() {
++  const ctx = await getSessionContext();
++  return <GoalsPage workspaceId={ctx.workspace.id} userId={ctx.userId} />;
++}
+diff --git a/src/app/(app)/notas/page.tsx b/src/app/(app)/notas/page.tsx
+new file mode 100644
+index 0000000..ba50ede
+--- /dev/null
++++ b/src/app/(app)/notas/page.tsx
+@@ -0,0 +1,10 @@
++import type { Metadata } from "next";
++import { NotesPage } from "@/features/modules/notes-page";
++import { getSessionContext } from "@/lib/auth/session";
++
++export const metadata: Metadata = { title: "Notas" };
++
++export default async function Page() {
++  const ctx = await getSessionContext();
++  return <NotesPage workspaceId={ctx.workspace.id} userId={ctx.userId} />;
++}
+diff --git a/src/app/(app)/planejamento/page.tsx b/src/app/(app)/planejamento/page.tsx
+new file mode 100644
+index 0000000..79dcef6
+--- /dev/null
++++ b/src/app/(app)/planejamento/page.tsx
+@@ -0,0 +1,13 @@
++import type { Metadata } from "next";
++import { PlanningPage } from "@/features/modules/planning-page";
++import { getSessionContext } from "@/lib/auth/session";
++import { createClient } from "@/lib/supabase/server";
++import { listTasks } from "@/services/tasks.service";
++
++export const metadata: Metadata = { title: "Planejamento" };
++
++export default async function Page() {
++  const ctx = await getSessionContext();
++  const tasks = await listTasks(await createClient(), ctx.workspace.id);
++  return <PlanningPage workspaceId={ctx.workspace.id} userId={ctx.userId} tasks={tasks} />;
++}
+diff --git a/src/app/(app)/relatorios/page.tsx b/src/app/(app)/relatorios/page.tsx
+new file mode 100644
+index 0000000..490000e
+--- /dev/null
++++ b/src/app/(app)/relatorios/page.tsx
+@@ -0,0 +1,16 @@
++import type { Metadata } from "next";
++import { ReportsPage } from "@/features/modules/reports-page";
++import { getSessionContext } from "@/lib/auth/session";
++import { can } from "@/lib/permissions";
++import { createClient } from "@/lib/supabase/server";
++import { listTasks } from "@/services/tasks.service";
++import { listTeamMembers } from "@/services/team.service";
++
++export const metadata: Metadata = { title: "Relatórios" };
++
++export default async function Page() {
++  const ctx = await getSessionContext();
++  const supabase = await createClient();
++  const [tasks, members] = await Promise.all([listTasks(supabase, ctx.workspace.id), listTeamMembers(supabase, ctx.workspace.id)]);
++  return <ReportsPage workspaceId={ctx.workspace.id} userId={ctx.userId} tasks={tasks} members={members} seeAll={can(ctx.role, "tasks.viewAll")} />;
++}
+diff --git a/src/components/layout/app-shell.tsx b/src/components/layout/app-shell.tsx
+index 824521d..692ed81 100644
+--- a/src/components/layout/app-shell.tsx
++++ b/src/components/layout/app-shell.tsx
+@@ -4,2 +4,3 @@ import { useState } from "react";
+ import type { WorkspaceMembership, WorkspaceRole } from "@/types/domain";
++import { FocusProvider } from "@/features/modules/focus-provider";
+ import { MobileNav } from "./mobile-nav";
+@@ -32,2 +33,3 @@ export function AppShell({ children, initialCollapsed, user, role, workspace, me
+   return (
++    <FocusProvider workspaceId={workspace.id} userId={user.id}>
+     <div className="flex min-h-dvh">
+@@ -40,2 +42,3 @@ export function AppShell({ children, initialCollapsed, user, role, workspace, me
+     </div>
++    </FocusProvider>
+   );
+diff --git a/src/components/layout/nav-config.ts b/src/components/layout/nav-config.ts
+index 26e4a8b..3e6b029 100644
+--- a/src/components/layout/nav-config.ts
++++ b/src/components/layout/nav-config.ts
+@@ -15,15 +15,15 @@ export const NAV_ITEMS: NavItem[] = [
+   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, available: true },
+-  { label: "Metas", href: "/metas", icon: Target, available: false },
++  { label: "Metas", href: "/metas", icon: Target, available: true },
+   { label: "Tarefas", href: "/tarefas", icon: CheckSquare, available: true },
+-  { label: "Criação de Conteúdo", href: "/conteudo", icon: Clapperboard, available: false },
++  { label: "Criação de Conteúdo", href: "/conteudo", icon: Clapperboard, available: true },
+   { label: "Radar de Anúncios", href: "/radar", icon: Radar, available: true },
+-  { label: "Planejamento", href: "/planejamento", icon: CalendarRange, available: false },
+-  { label: "Hábitos", href: "/habitos", icon: Repeat, available: false },
+-  { label: "Notas", href: "/notas", icon: NotebookPen, available: false },
+-  { label: "Finanças", href: "/financas", icon: Wallet, available: false },
+-  { label: "Central do Gestor", href: "/central-do-gestor", icon: Briefcase, available: false },
+-  { label: "Dívidas", href: "/dividas", icon: CreditCard, available: false },
+-  { label: "Relatórios", href: "/relatorios", icon: BarChart3, available: false },
+-  { label: "Modo Foco", href: "/foco", icon: Timer, available: false },
+-  { label: "Memória", href: "/memoria", icon: Brain, available: false },
++  { label: "Planejamento", href: "/planejamento", icon: CalendarRange, available: true },
++  { label: "Hábitos", href: "/habitos", icon: Repeat, available: true },
++  { label: "Notas", href: "/notas", icon: NotebookPen, available: true },
++  { label: "Finanças", href: "/financas", icon: Wallet, available: true },
++  { label: "Central do Gestor", href: "/central-do-gestor", icon: Briefcase, available: true },
++  { label: "Dívidas", href: "/dividas", icon: CreditCard, available: true },
++  { label: "Relatórios", href: "/relatorios", icon: BarChart3, available: true },
++  { label: "Modo Foco", href: "/foco", icon: Timer, available: true },
++  { label: "Memória", href: "/memoria", icon: Brain, available: true },
+   { label: "Equipe", href: "/equipe", icon: Users, available: true },
+diff --git a/src/components/layout/topbar.tsx b/src/components/layout/topbar.tsx
+index b636912..1071a56 100644
+--- a/src/components/layout/topbar.tsx
++++ b/src/components/layout/topbar.tsx
+@@ -4,2 +4,3 @@ import { Menu } from "lucide-react";
+ import { Button } from "@/components/ui/button";
++import { FocusChip } from "@/features/modules/focus-provider";
+ import { NotificationBell } from "@/features/notifications/components/notification-bell";
+@@ -25,2 +26,3 @@ export function Topbar({ onOpenMobileNav, user, role, workspaceId, memberships }
+       <div className="ml-auto flex items-center gap-1 sm:gap-2">
++        <FocusChip />
+         <NotificationBell userId={user.id} />
+diff --git a/src/features/modules/content-page.tsx b/src/features/modules/content-page.tsx
+new file mode 100644
+index 0000000..3993e50
+--- /dev/null
++++ b/src/features/modules/content-page.tsx
+@@ -0,0 +1,136 @@
++"use client";
++
++import { useMemo, useState } from "react";
++import { ArrowRight, Calendar, Clapperboard, Columns3, List, Plus, Trash2 } from "lucide-react";
++import { toast } from "sonner";
++import { Button } from "@/components/ui/button";
++import { Card } from "@/components/ui/card";
++import { ConfirmDialog } from "@/components/shared/confirm-dialog";
++import { EmptyState } from "@/components/shared/empty-state";
++import { PageHeader } from "@/components/shared/page-header";
++import { UserAvatar } from "@/components/shared/user-avatar";
++import { cn } from "@/lib/utils";
++import type { TeamMember, WorkspaceRole } from "@/types/domain";
++import { formatDateKey } from "@/utils/date";
++import { Chips, FormDialog, RowMenu, useRows, type FieldSpec, type FieldValues, type Row } from "./kit";
++
++const PLATFORMS = { instagram: "Instagram", facebook: "Facebook", tiktok: "TikTok", youtube: "YouTube", linkedin: "LinkedIn", other: "Outros" } as const;
++const PLATFORM_COLOR: Record<string, string> = { instagram: "#e1306c", facebook: "#4f8df0", tiktok: "#2fb7b0", youtube: "#ef5350", linkedin: "#4fb3f0", other: "#8f95a3" };
++const STATUS = { idea: "Ideia", production: "Produção", review: "Revisão", approved: "Aprovado", published: "Publicado" } as const;
++const STATUS_DOT: Record<string, string> = { idea: "bg-muted-foreground", production: "bg-sky-400", review: "bg-violet-400", approved: "bg-warning", published: "bg-success" };
++type Status = keyof typeof STATUS;
++
++interface Content extends Row {
++  title: string; platform: keyof typeof PLATFORMS; format: string | null; status: Status; publish_at: string | null;
++  assignee_id: string | null; created_by: string | null; description: string | null; script: string | null; notes: string | null;
++}
++
++export function ContentPage({ workspaceId, userId, role, members }: { workspaceId: string; userId: string; role: WorkspaceRole; members: TeamMember[] }) {
++  const { rows, insert, update, remove } = useRows<Content>("content_items", { workspaceId, order: { column: "created_at" } });
++  const [view, setView] = useState<"kanban" | "list">("kanban");
++  const [plat, setPlat] = useState<"" | keyof typeof PLATFORMS>("");
++  const [editing, setEditing] = useState<FieldValues | null>(null);
++  const [removing, setRemoving] = useState<FieldValues | null>(null);
++  const [drag, setDrag] = useState<string | null>(null);
++  const [over, setOver] = useState<string | null>(null);
++  const byId = useMemo(() => new Map(members.map((m) => [m.userId, m])), [members]);
++  const manager = role !== "member";
++  const canEdit = (c: { created_by?: unknown; assignee_id?: unknown }) => manager || c.created_by === userId || c.assignee_id === userId;
++  const items = rows.filter((c) => !plat || c.platform === plat).sort((a, b) => (a.publish_at ?? "9").localeCompare(b.publish_at ?? "9"));
++
++  async function setStatus(c: Content, status: Status) {
++    if (!canEdit(c)) return toast.error("Você não pode alterar este conteúdo.");
++    if (await update(c.id, { status })) toast(`“${c.title}” → ${STATUS[status]}`);
++  }
++  const fields: FieldSpec[] = [
++    { name: "title", label: "Título", required: true, span: true, maxLength: 200 },
++    { name: "platform", label: "Plataforma", type: "select", options: Object.entries(PLATFORMS).map(([value, label]) => ({ value, label })) },
++    { name: "format", label: "Formato", list: ["Reels", "Carrossel", "Post", "Stories", "Vídeo longo", "Shorts", "Artigo", "Live"], maxLength: 60, placeholder: "Reels, Carrossel..." },
++    { name: "status", label: "Status", type: "select", options: Object.entries(STATUS).map(([value, label]) => ({ value, label })) },
++    { name: "publish_date", label: "Data de publicação", type: "date" },
++    { name: "assignee_id", label: "Responsável", type: "member", span: true },
++    { name: "description", label: "Descrição", type: "textarea", span: true, rows: 2 },
++    { name: "script", label: "Roteiro", type: "textarea", span: true, rows: 5 },
++    { name: "notes", label: "Observações", type: "textarea", span: true, rows: 2 },
++  ];
++  async function save(v: FieldValues) {
++    if (v.id && !canEdit(v)) { toast.error("Você não pode editar este conteúdo."); return false; }
++    const row = {
++      title: String(v.title).trim(), platform: v.platform, format: String(v.format ?? "").trim() || null, status: v.status,
++      publish_at: v.publish_date ? `${v.publish_date}T12:00:00` : null, assignee_id: v.assignee_id || null,
++      description: String(v.description ?? "").trim() || null, script: String(v.script ?? "").trim() || null, notes: String(v.notes ?? "").trim() || null,
++    };
++    const ok = v.id ? await update(String(v.id), row) : await insert({ ...row, created_by: userId });
++    if (ok) toast.success("Conteúdo salvo.");
++    return !!ok;
++  }
++  const open = (c: Content) => setEditing({ ...c, publish_date: c.publish_at?.slice(0, 10) ?? "", format: c.format ?? "", description: c.description ?? "", script: c.script ?? "", notes: c.notes ?? "" });
++  const openNew = () => setEditing({ platform: "instagram", status: "idea", assignee_id: userId, publish_date: "" });
++
++  const CardItem = ({ c }: { c: Content }) => {
++    const a = c.assignee_id ? byId.get(c.assignee_id) : undefined;
++    return (
++      <div draggable={canEdit(c)} onDragStart={(e) => { setDrag(c.id); e.dataTransfer.setData("text/plain", c.id); }} onDragEnd={() => { setDrag(null); setOver(null); }}
++        role="button" tabIndex={0} onClick={() => open(c)} onKeyDown={(e) => e.key === "Enter" && open(c)}
++        className={cn("cursor-grab rounded-lg border bg-card p-3 shadow-sm hover:border-primary/40", drag === c.id && "opacity-30")}>
++        <div className="mb-1.5 flex items-center justify-between">
++          <span className="rounded-md px-1.5 py-0.5 text-[11px] font-bold" style={{ background: `${PLATFORM_COLOR[c.platform]}22`, color: PLATFORM_COLOR[c.platform] }}>{PLATFORMS[c.platform]}</span>
++          {canEdit(c) && <RowMenu label="Mover conteúdo" items={(Object.keys(STATUS) as Status[]).filter((s) => s !== c.status).map((s) => ({ label: `Mover para ${STATUS[s]}`, icon: ArrowRight, onSelect: () => setStatus(c, s) }))} />}
++        </div>
++        <p className="text-sm font-semibold">{c.title}</p>
++        {c.format && <p className="text-xs text-muted-foreground">{c.format}</p>}
++        <div className="mt-2 flex items-center justify-between">
++          <span className="flex items-center gap-1 text-xs text-muted-foreground"><Calendar className="h-3.5 w-3.5" />{c.publish_at ? formatDateKey(c.publish_at.slice(0, 10)) : "Sem data"}</span>
++          {a && <UserAvatar name={a.fullName} src={a.avatarUrl} size="xs" />}
++        </div>
++      </div>
++    );
++  };
++
++  return (
++    <div>
++      <PageHeader title="Criação de Conteúdo" description="Do rascunho à publicação, com a equipe." actions={<Button onClick={openNew}><Plus /> Novo conteúdo</Button>} />
++      <div className="mb-4 flex flex-wrap items-center gap-2">
++        <Chips value={plat} onChange={setPlat} options={[{ value: "", label: "Todas", count: rows.length }, ...Object.entries(PLATFORMS).map(([value, label]) => ({ value: value as keyof typeof PLATFORMS, label, count: rows.filter((c) => c.platform === value).length }))]} />
++        <div className="ml-auto flex gap-1 rounded-lg border bg-surface p-1">
++          <Button size="sm" variant={view === "kanban" ? "secondary" : "ghost"} onClick={() => setView("kanban")}><Columns3 /> Kanban</Button>
++          <Button size="sm" variant={view === "list" ? "secondary" : "ghost"} onClick={() => setView("list")}><List /> Lista</Button>
++        </div>
++      </div>
++      {rows.length === 0 ? (
++        <EmptyState icon={Clapperboard} title="Nenhum conteúdo planejado" description="Registre ideias e acompanhe produção, revisão, aprovação e publicação." action={<Button onClick={openNew}><Plus /> Novo conteúdo</Button>} />
++      ) : view === "kanban" ? (
++        <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-2 xl:mx-0 xl:grid xl:grid-cols-5 xl:px-0">
++          {(Object.keys(STATUS) as Status[]).map((s) => {
++            const list = items.filter((c) => c.status === s);
++            return (
++              <section key={s} aria-label={STATUS[s]} className={cn("flex w-64 shrink-0 flex-col rounded-xl border bg-surface xl:w-auto", over === s && "border-primary bg-primary/5")}
++                onDragOver={(e) => { if (drag) { e.preventDefault(); setOver(s); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null); }}
++                onDrop={(e) => { e.preventDefault(); const c = rows.find((x) => x.id === drag); setDrag(null); setOver(null); if (c && c.status !== s) setStatus(c, s); }}>
++                <header className="flex items-center gap-2 p-3 text-sm font-semibold"><span className={cn("h-2 w-2 rounded-full", STATUS_DOT[s])} />{STATUS[s]}<span className="rounded bg-secondary px-1.5 text-xs text-muted-foreground">{list.length}</span></header>
++                <div className="flex min-h-[120px] flex-col gap-2 px-2 pb-3">
++                  {list.map((c) => <CardItem key={c.id} c={c} />)}
++                  {list.length === 0 && <p className="rounded-lg border border-dashed py-6 text-center text-xs text-muted-foreground">Arraste para cá</p>}
++                </div>
++              </section>
++            );
++          })}
++        </div>
++      ) : (
++        <Card className="divide-y">
++          {items.map((c) => (
++            <button key={c.id} onClick={() => open(c)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-secondary/40">
++              <span className={cn("h-2 w-2 shrink-0 rounded-full", STATUS_DOT[c.status])} />
++              <span className="min-w-0 flex-1"><span className="block truncate font-medium">{c.title}</span><span className="text-xs text-muted-foreground">{PLATFORMS[c.platform]}{c.format ? ` · ${c.format}` : ""} · {STATUS[c.status]}</span></span>
++              <span className="text-xs text-muted-foreground">{c.publish_at ? formatDateKey(c.publish_at.slice(0, 10), "dd/MM/yyyy") : "—"}</span>
++            </button>
++          ))}
++        </Card>
++      )}
++      <FormDialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)} wide title={editing?.id ? "Editar conteúdo" : "Novo conteúdo"} fields={fields} initial={editing ?? {}} members={members} onSubmit={save}
++        extra={editing?.id && canEdit(editing) ? <Button type="button" variant="ghost" className="text-destructive" onClick={() => { setRemoving(editing); setEditing(null); }}><Trash2 /> Excluir</Button> : undefined} />
++      <ConfirmDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)} title="Excluir conteúdo?" description={`"${String(removing?.title ?? "")}" será excluído.`}
++        onConfirm={async () => { if (removing?.id) await remove(String(removing.id)); }} />
++    </div>
++  );
++}
+diff --git a/src/features/modules/debts-page.tsx b/src/features/modules/debts-page.tsx
+new file mode 100644
+index 0000000..418c801
+--- /dev/null
++++ b/src/features/modules/debts-page.tsx
+@@ -0,0 +1,117 @@
++"use client";
++
++import { useState } from "react";
++import { AlertTriangle, Check, CheckCircle2, CreditCard, Pencil, Plus, Trash2 } from "lucide-react";
++import { toast } from "sonner";
++import { Badge } from "@/components/ui/badge";
++import { Button } from "@/components/ui/button";
++import { Card } from "@/components/ui/card";
++import { Progress } from "@/components/ui/progress";
++import { ConfirmDialog } from "@/components/shared/confirm-dialog";
++import { EmptyState } from "@/components/shared/empty-state";
++import { PageHeader } from "@/components/shared/page-header";
++import { formatDateKey, todayKey } from "@/utils/date";
++import { brl, FormDialog, ListSkeleton, num, pct, RowMenu, StatCard, useRows, type FieldSpec, type FieldValues, type Row } from "./kit";
++
++interface Debt extends Row {
++  description: string; creditor: string | null; total_amount: number; paid_amount: number; installments: number; installments_paid: number;
++  due_date: string | null; status: "open" | "paid" | "overdue" | "renegotiated";
++}
++const LABEL = { open: "Em aberto", paid: "Quitada", overdue: "Atrasada", renegotiated: "Renegociada" } as const;
++const displayStatus = (d: Debt) => (num(d.paid_amount) >= num(d.total_amount) ? "paid" : d.status === "renegotiated" ? "renegotiated" : d.due_date && d.due_date < todayKey() ? "overdue" : "open");
++
++const fields: FieldSpec[] = [
++  { name: "description", label: "Descrição", required: true, span: true, maxLength: 200 },
++  { name: "creditor", label: "Credor", maxLength: 120, placeholder: "Banco, pessoa ou empresa" },
++  { name: "total_amount", label: "Valor total (R$)", type: "number", required: true, min: 0.01, step: "0.01" },
++  { name: "paid_amount", label: "Valor pago (R$)", type: "number", min: 0, step: "0.01", validate: (v, all) => (num(v) > num(all.total_amount) ? "Não pode ser maior que o total." : null) },
++  { name: "installments", label: "Parcelas", type: "number", min: 1, step: "1" },
++  { name: "installments_paid", label: "Parcelas pagas", type: "number", min: 0, step: "1", validate: (v, all) => (num(v) > Math.max(1, num(all.installments)) ? "Maior que o nº de parcelas." : null) },
++  { name: "due_date", label: "Próximo vencimento", type: "date" },
++  { name: "status", label: "Situação", type: "select", options: [{ value: "open", label: "Em aberto (automática)" }, { value: "renegotiated", label: "Renegociada" }] },
++];
++
++export function DebtsPage({ workspaceId, userId }: { workspaceId: string; userId: string }) {
++  const { rows, loading, insert, update, remove } = useRows<Debt>("debts", { workspaceId, userId, order: { column: "created_at" } });
++  const [editing, setEditing] = useState<FieldValues | null>(null);
++  const [paying, setPaying] = useState<Debt | null>(null);
++  const [removing, setRemoving] = useState<Debt | null>(null);
++  const total = rows.reduce((s, d) => s + num(d.total_amount), 0);
++  const paid = rows.reduce((s, d) => s + Math.min(num(d.paid_amount), num(d.total_amount)), 0);
++  const sorted = [...rows].sort((a, b) => Number(displayStatus(a) === "paid") - Number(displayStatus(b) === "paid") || (a.due_date ?? "9").localeCompare(b.due_date ?? "9"));
++
++  async function save(v: FieldValues) {
++    const totalV = num(v.total_amount), paidV = Math.min(num(v.paid_amount), totalV);
++    const row = {
++      description: String(v.description).trim(), creditor: String(v.creditor ?? "").trim() || null, total_amount: totalV, paid_amount: paidV,
++      installments: Math.max(1, Math.round(num(v.installments) || 1)), installments_paid: Math.round(num(v.installments_paid)),
++      due_date: v.due_date || null, status: paidV >= totalV ? "paid" : v.status === "renegotiated" ? "renegotiated" : "open",
++    };
++    return !!(v.id ? await update(String(v.id), row) : await insert(row));
++  }
++  const openNew = () => setEditing({ paid_amount: 0, installments: 1, installments_paid: 0, status: "open", creditor: "", due_date: "" });
++
++  return (
++    <div>
++      <PageHeader title="Dívidas" description="Controle de valores, parcelas e vencimentos." actions={<Button onClick={openNew}><Plus /> Nova dívida</Button>} />
++      <div className="mb-5 grid gap-3 sm:grid-cols-3">
++        <StatCard label="Total de dívidas" value={brl(total)} icon={CreditCard} />
++        <StatCard label="Total pago" value={brl(paid)} icon={CheckCircle2} tone="success" hint={`${pct(paid, total)}% quitado`} />
++        <StatCard label="Saldo devedor" value={brl(total - paid)} icon={AlertTriangle} tone={total - paid > 0 ? "danger" : "success"} />
++      </div>
++      {loading ? <ListSkeleton /> : rows.length === 0 ? (
++        <EmptyState icon={CreditCard} title="Nenhuma dívida cadastrada" description="Cadastre dívidas e registre pagamentos para acompanhar o saldo devedor." action={<Button onClick={openNew}><Plus /> Nova dívida</Button>} />
++      ) : (
++        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
++          {sorted.map((d) => {
++            const st = displayStatus(d);
++            const p = pct(num(d.paid_amount), num(d.total_amount));
++            return (
++              <Card key={d.id} className="flex flex-col gap-3 p-5">
++                <div className="flex items-start gap-2">
++                  <div className="min-w-0 flex-1">
++                    <Badge variant={st === "paid" ? "success" : st === "overdue" ? "destructive" : st === "renegotiated" ? "violet" : "warning"}>{LABEL[st]}</Badge>
++                    <p className="mt-1.5 font-semibold">{d.description}</p>
++                    {d.creditor && <p className="text-xs text-muted-foreground">Credor: {d.creditor}</p>}
++                  </div>
++                  <RowMenu label="Ações da dívida" items={[
++                    { label: "Editar", icon: Pencil, onSelect: () => setEditing({ ...d, creditor: d.creditor ?? "", due_date: d.due_date ?? "" }) },
++                    { label: "Excluir", icon: Trash2, destructive: true, onSelect: () => setRemoving(d) },
++                  ]} />
++                </div>
++                <div className="flex justify-between text-sm"><span className="tabular-nums"><b>{brl(d.paid_amount)}</b> <span className="text-muted-foreground">de {brl(d.total_amount)}</span></span><b className="text-primary">{p}%</b></div>
++                <Progress value={p} />
++                <div className="flex justify-between text-xs text-muted-foreground"><span>Parcelas {d.installments_paid}/{d.installments}</span><span>{d.due_date ? `Vence ${formatDateKey(d.due_date, "dd/MM/yyyy")}` : "Sem vencimento"}</span></div>
++                {st !== "paid" && <Button size="sm" variant="secondary" onClick={() => setPaying(d)}><Check /> Registrar pagamento</Button>}
++              </Card>
++            );
++          })}
++        </div>
++      )}
++      <FormDialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)} title={editing?.id ? "Editar dívida" : "Nova dívida"} fields={fields} initial={editing ?? {}} onSubmit={save} />
++      <FormDialog open={!!paying} onOpenChange={(o) => !o && setPaying(null)} title="Registrar pagamento" submitLabel="Registrar"
++        description={paying ? `${paying.description} · saldo ${brl(num(paying.total_amount) - num(paying.paid_amount))}` : undefined}
++        fields={[
++          { name: "amount", label: "Valor pago (R$)", type: "number", required: true, min: 0.01, step: "0.01", validate: (v) => (paying && num(v) > num(paying.total_amount) - num(paying.paid_amount) + 0.001 ? "Maior que o saldo devedor." : null) },
++          { name: "count", label: "Parcelas quitadas", type: "number", min: 0, step: "1" },
++        ]}
++        initial={paying ? {
++          amount: (num(paying.installments) > 1 ? (num(paying.total_amount) - num(paying.paid_amount)) / Math.max(1, num(paying.installments) - num(paying.installments_paid)) : num(paying.total_amount) - num(paying.paid_amount)).toFixed(2),
++          count: 1,
++        } : {}}
++        onSubmit={async (v) => {
++          if (!paying) return false;
++          const newPaid = Math.round(Math.min(num(paying.total_amount), num(paying.paid_amount) + num(v.amount)) * 100) / 100;
++          const ok = await update(paying.id, {
++            paid_amount: newPaid,
++            installments_paid: Math.min(num(paying.installments), num(paying.installments_paid) + Math.round(num(v.count))),
++            status: newPaid >= num(paying.total_amount) ? "paid" : paying.status === "renegotiated" ? "renegotiated" : "open",
++          });
++          if (ok) toast.success(newPaid >= num(paying.total_amount) ? "Dívida quitada! 🎉" : "Pagamento registrado.");
++          return !!ok;
++        }} />
++      <ConfirmDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)} title="Excluir dívida?" description={`"${removing?.description ?? ""}" será excluída.`}
++        onConfirm={async () => { if (removing) await remove(removing.id); }} />
++    </div>
++  );
++}

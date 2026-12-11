@@ -1,0 +1,85 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* Light mode (preparado para uso futuro) */
+  :root {
+    --background: 30 20% 98%;
+    --foreground: 240 10% 8%;
+    --surface: 30 15% 95%;
+    --card: 0 0% 100%;
+    --card-foreground: 240 10% 8%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 240 10% 8%;
+    --primary: 22 100% 59%; /* #FF7A2F */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 30 12% 92%;
+    --secondary-foreground: 240 10% 12%;
+    --muted: 30 12% 94%;
+    --muted-foreground: 240 5% 42%;
+    --accent: 22 100% 95%;
+    --accent-foreground: 22 80% 35%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 60% 40%;
+    --warning: 40 95% 50%;
+    --border: 30 10% 87%;
+    --input: 30 10% 85%;
+    --ring: 22 100% 59%;
+    --radius: 0.75rem;
+  }
+
+  /* Dark mode (tema principal) */
+  .dark {
+    --background: 228 14% 6%;
+    --foreground: 220 15% 93%;
+    --surface: 228 13% 8%;
+    --card: 228 12% 9.5%;
+    --card-foreground: 220 15% 93%;
+    --popover: 228 12% 11%;
+    --popover-foreground: 220 15% 93%;
+    --primary: 22 100% 59%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 228 10% 15%;
+    --secondary-foreground: 220 15% 90%;
+    --muted: 228 10% 13%;
+    --muted-foreground: 225 8% 60%;
+    --accent: 22 60% 14%;
+    --accent-foreground: 22 100% 70%;
+    --destructive: 0 70% 56%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 55% 48%;
+    --warning: 40 95% 55%;
+    --border: 228 10% 16%;
+    --input: 228 10% 18%;
+    --ring: 22 100% 59%;
+  }
+
+  * {
+    @apply border-border;
+  }
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+}

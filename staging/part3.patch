@@ -1,0 +1,643 @@
+diff --git a/src/features/modules/habits-page.tsx b/src/features/modules/habits-page.tsx
+new file mode 100644
+index 0000000..0717e14
+--- /dev/null
++++ b/src/features/modules/habits-page.tsx
+@@ -0,0 +1,152 @@
++"use client";
++
++import { useEffect, useMemo, useState } from "react";
++import { addDays, differenceInCalendarDays, startOfWeek } from "date-fns";
++import { Check, Flame, Pencil, Plus, Repeat, Target, Trash2, TrendingUp, CheckCircle2 } from "lucide-react";
++import { toast } from "sonner";
++import { Button } from "@/components/ui/button";
++import { Card } from "@/components/ui/card";
++import { ConfirmDialog } from "@/components/shared/confirm-dialog";
++import { EmptyState } from "@/components/shared/empty-state";
++import { PageHeader } from "@/components/shared/page-header";
++import { createClient } from "@/lib/supabase/client";
++import { cn } from "@/lib/utils";
++import { formatDateKey, parseDateKey, toDateKey, todayKey } from "@/utils/date";
++import { toUserMessage } from "@/utils/errors";
++import { FormDialog, ListSkeleton, pct, RowMenu, StatCard, useRows, type FieldSpec, type FieldValues, type Row } from "./kit";
++
++const COLORS = [["#FF7A2F", "Laranja"], ["#4f8df0", "Azul"], ["#3ec28a", "Verde"], ["#a78bfa", "Roxo"], ["#ef5f7a", "Rosa"], ["#e8a530", "Amarelo"], ["#2fb7b0", "Turquesa"]];
++
++interface Habit extends Row { name: string; description: string | null; color: string; is_archived: boolean; created_at: string }
++interface Log { habit_id: string; log_date: string }
++
++export function habitStats(days: Set<string>, createdAt: string, today = todayKey()) {
++  let current = 0;
++  let d = parseDateKey(today);
++  if (!days.has(today)) d = addDays(d, -1);
++  while (days.has(toDateKey(d))) { current++; d = addDays(d, -1); }
++  const sorted = [...days].sort();
++  let best = 0, run = 0, prev: string | null = null;
++  for (const k of sorted) {
++    run = prev && differenceInCalendarDays(parseDateKey(k), parseDateKey(prev)) === 1 ? run + 1 : 1;
++    best = Math.max(best, run);
++    prev = k;
++  }
++  const since = createdAt.slice(0, 10);
++  const span = Math.max(1, differenceInCalendarDays(parseDateKey(today), parseDateKey(since)) + 1);
++  const done = sorted.filter((k) => k >= since && k <= today).length;
++  return { current, best, total: days.size, rate: pct(done, span) };
++}
++
++const fields: FieldSpec[] = [
++  { name: "name", label: "Nome do hábito", required: true, span: true, maxLength: 80, placeholder: "Academia, Leitura, Meditação..." },
++  { name: "description", label: "Descrição", type: "textarea", span: true, rows: 2 },
++  { name: "color", label: "Cor", type: "select", options: COLORS.map(([value, label]) => ({ value, label })) },
++];
++
++export function HabitsPage({ workspaceId, userId }: { workspaceId: string; userId: string }) {
++  const { rows, loading, insert, update, remove } = useRows<Habit>("habits", { workspaceId, userId, order: { column: "created_at", ascending: true } });
++  const [logs, setLogs] = useState<Log[]>([]);
++  const [editing, setEditing] = useState<FieldValues | null>(null);
++  const [removing, setRemoving] = useState<Habit | null>(null);
++  const today = todayKey();
++
++  useEffect(() => {
++    createClient().from("habit_logs").select("habit_id, log_date").eq("user_id", userId)
++      .then(({ data, error }) => { if (error) toast.error(toUserMessage(error)); else setLogs((data ?? []) as Log[]); });
++  }, [userId]);
++
++  const byHabit = useMemo(() => {
++    const m = new Map<string, Set<string>>();
++    logs.forEach((l) => { if (!m.has(l.habit_id)) m.set(l.habit_id, new Set()); m.get(l.habit_id)!.add(l.log_date); });
++    return m;
++  }, [logs]);
++
++  const habits = rows.filter((h) => !h.is_archived);
++  const grid = Array.from({ length: 35 }, (_, i) => toDateKey(addDays(addDays(startOfWeek(new Date(), { weekStartsOn: 1 }), -28), i)));
++  const stats = habits.map((h) => habitStats(byHabit.get(h.id) ?? new Set(), h.created_at));
++  const doneToday = habits.filter((h) => byHabit.get(h.id)?.has(today)).length;
++
++  async function toggle(h: Habit, day: string) {
++    const done = byHabit.get(h.id)?.has(day);
++    const supabase = createClient();
++    if (done) {
++      setLogs((l) => l.filter((x) => !(x.habit_id === h.id && x.log_date === day)));
++      const { error } = await supabase.from("habit_logs").delete().eq("habit_id", h.id).eq("log_date", day);
++      if (error) { toast.error(toUserMessage(error)); setLogs((l) => [...l, { habit_id: h.id, log_date: day }]); }
++    } else {
++      setLogs((l) => [...l, { habit_id: h.id, log_date: day }]);
++      const { error } = await supabase.from("habit_logs").insert({ habit_id: h.id, user_id: userId, log_date: day });
++      if (error) { toast.error(toUserMessage(error)); setLogs((l) => l.filter((x) => !(x.habit_id === h.id && x.log_date === day))); }
++    }
++  }
++
++  async function save(v: FieldValues) {
++    const row = { name: String(v.name).trim(), description: String(v.description ?? "").trim() || null, color: v.color };
++    return !!(v.id ? await update(String(v.id), row) : await insert(row));
++  }
++  const openNew = () => setEditing({ color: COLORS[habits.length % COLORS.length][0] });
++
++  return (
++    <div>
++      <PageHeader title="Hábitos" description="Marque o dia, acompanhe sequências e veja sua constância." actions={<Button onClick={openNew}><Plus /> Novo hábito</Button>} />
++      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
++        <StatCard label="Hoje" value={`${doneToday}/${habits.length}`} icon={CheckCircle2} tone={habits.length > 0 && doneToday === habits.length ? "success" : undefined} />
++        <StatCard label="Maior sequência atual" value={`${Math.max(0, ...stats.map((s) => s.current))} dias`} icon={Flame} />
++        <StatCard label="Recorde" value={`${Math.max(0, ...stats.map((s) => s.best))} dias`} icon={Target} />
++        <StatCard label="Taxa média" value={`${Math.round(stats.reduce((a, s) => a + s.rate, 0) / Math.max(1, stats.length))}%`} icon={TrendingUp} />
++      </div>
++      {loading ? <ListSkeleton /> : habits.length === 0 ? (
++        <EmptyState icon={Repeat} title="Nenhum hábito ainda" description="Crie hábitos como Academia, Leitura ou Estudo e marque cada dia concluído." action={<Button onClick={openNew}><Plus /> Novo hábito</Button>} />
++      ) : (
++        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
++          {habits.map((h, idx) => {
++            const days = byHabit.get(h.id) ?? new Set<string>();
++            const on = days.has(today);
++            const s = stats[idx];
++            return (
++              <Card key={h.id} className="p-5">
++                <div className="flex items-start gap-3">
++                  <button onClick={() => toggle(h, today)} aria-label={`${on ? "Desmarcar" : "Marcar"} ${h.name} hoje`}
++                    className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border-2 text-white" style={{ borderColor: h.color, background: on ? h.color : "transparent" }}>
++                    {on && <Check className="h-5 w-5" />}
++                  </button>
++                  <div className="min-w-0 flex-1">
++                    <p className="font-semibold">{h.name}</p>
++                    <p className="text-xs text-muted-foreground">{on ? "Feito hoje ✓" : "Ainda não feito hoje"}</p>
++                  </div>
++                  <RowMenu label={`Ações do hábito ${h.name}`} items={[
++                    { label: "Editar", icon: Pencil, onSelect: () => setEditing({ ...h, description: h.description ?? "" }) },
++                    { label: "Excluir", icon: Trash2, destructive: true, onSelect: () => setRemoving(h) },
++                  ]} />
++                </div>
++                <div className="my-4 grid grid-cols-4 gap-1 text-center">
++                  {[[s.current, "sequência atual"], [s.best, "maior sequência"], [s.total, "dias concluídos"], [`${s.rate}%`, "taxa de conclusão"]].map(([v, l]) => (
++                    <div key={String(l)}><b className="block text-lg tabular-nums">{v}</b><span className="text-[11px] leading-tight text-muted-foreground">{l}</span></div>
++                  ))}
++                </div>
++                <div className="grid grid-cols-7 gap-1" role="group" aria-label={`Calendário de ${h.name}`}>
++                  {["S", "T", "Q", "Q", "S", "S", "D"].map((w, i) => <span key={i} className="text-center text-[10px] font-bold text-muted-foreground">{w}</span>)}
++                  {grid.map((k) => {
++                    const done = days.has(k);
++                    return (
++                      <button key={k} disabled={k > today} onClick={() => toggle(h, k)} title={formatDateKey(k, "dd/MM/yyyy") + (done ? " · feito" : "")}
++                        aria-label={`${formatDateKey(k, "dd/MM")} ${done ? "feito" : "não feito"}`}
++                        className={cn("aspect-square rounded-md border text-[10px] disabled:opacity-30", done ? "font-bold text-white" : "bg-surface text-muted-foreground", k === today && "ring-2 ring-foreground ring-offset-1 ring-offset-card")}
++                        style={done ? { background: h.color, borderColor: h.color } : undefined}>
++                        {parseDateKey(k).getDate()}
++                      </button>
++                    );
++                  })}
++                </div>
++              </Card>
++            );
++          })}
++        </div>
++      )}
++      <FormDialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)} title={editing?.id ? "Editar hábito" : "Novo hábito"} fields={fields} initial={editing ?? {}} onSubmit={save} />
++      <ConfirmDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)} title="Excluir hábito?" description={`"${removing?.name ?? ""}" e todo o histórico de dias serão excluídos.`}
++        onConfirm={async () => { if (removing) await remove(removing.id); }} />
++    </div>
++  );
++}
+diff --git a/src/features/modules/kit.tsx b/src/features/modules/kit.tsx
+new file mode 100644
+index 0000000..b3c2d1a
+--- /dev/null
++++ b/src/features/modules/kit.tsx
+@@ -0,0 +1,311 @@
++"use client";
++
++import { useCallback, useEffect, useMemo, useRef, useState } from "react";
++import { MoreHorizontal, type LucideIcon } from "lucide-react";
++import { toast } from "sonner";
++import { Button } from "@/components/ui/button";
++import { Card } from "@/components/ui/card";
++import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
++import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
++import { Input } from "@/components/ui/input";
++import { Textarea } from "@/components/ui/textarea";
++import { FormField } from "@/components/shared/form-field";
++import { AssigneeSelect } from "@/features/tasks/components/member-select";
++import { TagInput } from "@/features/tasks/components/tag-input";
++import { createClient } from "@/lib/supabase/client";
++import { cn } from "@/lib/utils";
++import type { TeamMember } from "@/types/domain";
++import { toUserMessage } from "@/utils/errors";
++
++/* ------------------------------------------------------------------ */
++/* Utilitários                                                         */
++/* ------------------------------------------------------------------ */
++export const brl = (n: number | string | null | undefined) =>
++  (Number(n) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
++export const num = (v: unknown) => {
++  const n = parseFloat(String(v ?? "").replace(",", "."));
++  return Number.isFinite(n) ? n : 0;
++};
++export const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, Math.round((a / b) * 100))) : 0);
++export const inRange = (k: string | null | undefined, from: string, to: string) => !!k && k >= from && k <= to;
++export const nativeSelect =
++  "flex h-10 w-full rounded-lg border border-input bg-surface px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60";
++
++/* ------------------------------------------------------------------ */
++/* Dados: CRUD de uma tabela do workspace (protegido por RLS)          */
++/* ------------------------------------------------------------------ */
++export interface Row { id: string; [key: string]: unknown }
++
++interface UseRowsOptions {
++  workspaceId: string;
++  /** Filtra pelo dono (dados pessoais) e preenche user_id ao criar */
++  userId?: string;
++  order?: { column: string; ascending?: boolean };
++  limit?: number;
++  /** Filtro extra (ex.: período) aplicado na consulta */
++  since?: { column: string; value: string };
++}
++
++export function useRows<T extends Row>(table: string, opts: UseRowsOptions) {
++  const [rows, setRows] = useState<T[]>([]);
++  const [loading, setLoading] = useState(true);
++  const optsKey = JSON.stringify(opts);
++  const optsRef = useRef(opts);
++  optsRef.current = opts;
++
++  const load = useCallback(async () => {
++    const o = optsRef.current;
++    const supabase = createClient();
++    let q = supabase.from(table).select("*").eq("workspace_id", o.workspaceId);
++    if (o.userId) q = q.eq("user_id", o.userId);
++    if (o.since) q = q.gte(o.since.column, o.since.value);
++    if (o.order) q = q.order(o.order.column, { ascending: o.order.ascending ?? false });
++    const { data, error } = await q.limit(o.limit ?? 1000);
++    if (error) toast.error(toUserMessage(error));
++    else setRows((data ?? []) as T[]);
++    setLoading(false);
++  }, [table]);
++
++  useEffect(() => {
++    setLoading(true);
++    load();
++  }, [load, optsKey]);
++
++  const insert = useCallback(async (values: Record<string, unknown>) => {
++    const o = optsRef.current;
++    const payload = { ...values, workspace_id: o.workspaceId, ...(o.userId ? { user_id: o.userId } : {}) };
++    const { data, error } = await createClient().from(table).insert(payload).select("*").single();
++    if (error) { toast.error(toUserMessage(error)); return null; }
++    setRows((r) => [data as T, ...r]);
++    return data as T;
++  }, [table]);
++
++  const update = useCallback(async (id: string, patch: Record<string, unknown>) => {
++    let previous: T[] = [];
++    setRows((r) => { previous = r; return r.map((x) => (x.id === id ? ({ ...x, ...patch } as T) : x)); });
++    const { data, error } = await createClient().from(table).update(patch).eq("id", id).select("*").single();
++    if (error) { setRows(previous); toast.error(toUserMessage(error)); return null; }
++    setRows((r) => r.map((x) => (x.id === id ? (data as T) : x)));
++    return data as T;
++  }, [table]);
++
++  const remove = useCallback(async (id: string) => {
++    let previous: T[] = [];
++    setRows((r) => { previous = r; return r.filter((x) => x.id !== id); });
++    const { error } = await createClient().from(table).delete().eq("id", id);
++    if (error) { setRows(previous); toast.error(toUserMessage(error)); return false; }
++    return true;
++  }, [table]);
++
++  return { rows, loading, insert, update, remove, reload: load, setRows };
++}
++
++/* ------------------------------------------------------------------ */
++/* Formulário em diálogo a partir de uma lista de campos               */
++/* ------------------------------------------------------------------ */
++export type FieldValues = Record<string, unknown>;
++export interface FieldSpec {
++  name: string;
++  label: string;
++  type?: "text" | "textarea" | "number" | "date" | "time" | "select" | "member" | "tags";
++  options?: { value: string; label: string }[];
++  required?: boolean;
++  min?: number;
++  max?: number;
++  step?: string;
++  span?: boolean;
++  rows?: number;
++  hint?: string;
++  placeholder?: string;
++  list?: string[];
++  maxLength?: number;
++  when?: (v: FieldValues) => boolean;
++  validate?: (value: unknown, all: FieldValues) => string | null;
++}
++
++interface FormDialogProps {
++  open: boolean;
++  onOpenChange: (open: boolean) => void;
++  title: string;
++  description?: string;
++  fields: FieldSpec[];
++  initial: FieldValues;
++  onSubmit: (values: FieldValues) => Promise<boolean | void> | boolean | void;
++  submitLabel?: string;
++  members?: TeamMember[];
++  tagSuggestions?: string[];
++  extra?: React.ReactNode;
++  wide?: boolean;
++}
++
++export function FormDialog({ open, onOpenChange, title, description, fields, initial, onSubmit, submitLabel = "Salvar", members = [], tagSuggestions = [], extra, wide }: FormDialogProps) {
++  const [v, setV] = useState<FieldValues>(initial);
++  const [errors, setErrors] = useState<Record<string, string>>({});
++  const [busy, setBusy] = useState(false);
++  useEffect(() => { if (open) { setV(initial); setErrors({}); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
++  const set = (k: string, val: unknown) => setV((s) => ({ ...s, [k]: val }));
++  const visible = fields.filter((f) => !f.when || f.when(v));
++  const byId = useMemo(() => new Map(members.map((m) => [m.userId, m])), [members]);
++
++  async function submit(e: React.FormEvent) {
++    e.preventDefault();
++    const er: Record<string, string> = {};
++    for (const f of visible) {
++      const val = v[f.name];
++      const empty = val === undefined || val === null || String(val).trim() === "";
++      if (f.required && empty) er[f.name] = "Campo obrigatório.";
++      else if (f.type === "number" && !empty) {
++        const n = num(val);
++        if (f.min !== undefined && n < f.min) er[f.name] = `Mínimo: ${f.min}.`;
++        if (f.max !== undefined && n > f.max) er[f.name] = `Máximo: ${f.max}.`;
++      }
++      if (!er[f.name] && f.validate) { const m = f.validate(val, v); if (m) er[f.name] = m; }
++    }
++    setErrors(er);
++    if (Object.keys(er).length) return;
++    setBusy(true);
++    try {
++      const ok = await onSubmit(v);
++      if (ok !== false) onOpenChange(false);
++    } finally {
++      setBusy(false);
++    }
++  }
++
++  function control(f: FieldSpec) {
++    const val = v[f.name];
++    const str = val === null || val === undefined ? "" : String(val);
++    const id = `ff-${f.name}`;
++    switch (f.type) {
++      case "textarea":
++        return <Textarea id={id} rows={f.rows ?? 3} placeholder={f.placeholder} value={str} onChange={(e) => set(f.name, e.target.value)} />;
++      case "select":
++        return (
++          <select id={id} className={nativeSelect} value={str} onChange={(e) => set(f.name, e.target.value)}>
++            {f.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
++          </select>
++        );
++      case "member":
++        return <AssigneeSelect id={id} value={(val as string) || null} onChange={(m) => set(f.name, m)} members={members.filter((m) => m.status === "active")} current={val ? byId.get(val as string) : undefined} />;
++      case "tags":
++        return <TagInput id={id} value={(val as string[]) ?? []} onChange={(t) => set(f.name, t)} suggestions={tagSuggestions} />;
++      default:
++        return (
++          <>
++            <Input id={id} type={f.type ?? "text"} inputMode={f.type === "number" ? "decimal" : undefined} step={f.step} list={f.list ? `${id}-list` : undefined}
++              placeholder={f.placeholder} maxLength={f.maxLength} aria-invalid={!!errors[f.name]} value={str} onChange={(e) => set(f.name, e.target.value)} />
++            {f.list && <datalist id={`${id}-list`}>{f.list.map((o) => <option key={o} value={o} />)}</datalist>}
++          </>
++        );
++    }
++  }
++
++  return (
++    <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
++      <DialogContent className={wide ? "max-w-2xl" : undefined}>
++        <DialogHeader>
++          <DialogTitle>{title}</DialogTitle>
++          {description && <DialogDescription>{description}</DialogDescription>}
++        </DialogHeader>
++        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
++          {visible.map((f) => (
++            <FormField key={f.name} label={f.label} htmlFor={`ff-${f.name}`} required={f.required} error={errors[f.name]} hint={f.hint} className={f.span ? "sm:col-span-2" : undefined}>
++              {control(f)}
++            </FormField>
++          ))}
++          <DialogFooter className="items-center sm:col-span-2">
++            {extra && <div className="mr-auto">{extra}</div>}
++            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancelar</Button>
++            <Button type="submit" loading={busy}>{submitLabel}</Button>
++          </DialogFooter>
++        </form>
++      </DialogContent>
++    </Dialog>
++  );
++}
++
++/* ------------------------------------------------------------------ */
++/* Peças visuais                                                       */
++/* ------------------------------------------------------------------ */
++export function StatCard({ label, value, icon: Icon, tone, hint }: { label: string; value: React.ReactNode; icon?: LucideIcon; tone?: "danger" | "success"; hint?: string }) {
++  return (
++    <Card className="p-4">
++      <div className="flex items-center justify-between text-sm text-muted-foreground">
++        <span>{label}</span>
++        {Icon && <Icon className={cn("h-4 w-4", tone === "danger" ? "text-destructive" : tone === "success" ? "text-success" : "text-primary")} />}
++      </div>
++      <p className={cn("mt-2 text-2xl font-bold tabular-nums", tone === "danger" && "text-destructive", tone === "success" && "text-success")}>{value}</p>
++      {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
++    </Card>
++  );
++}
++
++export function RowMenu({ label, items }: { label: string; items: ({ label: string; icon: LucideIcon; onSelect: () => void; destructive?: boolean } | false | null | undefined)[] }) {
++  return (
++    <DropdownMenu>
++      <DropdownMenuTrigger asChild>
++        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={label} onClick={(e) => e.stopPropagation()}><MoreHorizontal /></Button>
++      </DropdownMenuTrigger>
++      <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
++        {items.filter((i): i is NonNullable<typeof i> & object => !!i).map((i) => (
++          <DropdownMenuItem key={i.label} destructive={i.destructive} onSelect={i.onSelect}><i.icon /> {i.label}</DropdownMenuItem>
++        ))}
++      </DropdownMenuContent>
++    </DropdownMenu>
++  );
++}
++
++export function Bars({ data, series, height = 170, fmt = (v: number) => String(v) }: { data: { label: string; values: number[] }[]; series: { name: string; color: string }[]; height?: number; fmt?: (v: number) => string }) {
++  const max = Math.max(1, ...data.flatMap((d) => d.values));
++  return (
++    <div>
++      <div className="flex items-stretch gap-1.5" style={{ height }}>
++        {data.map((d, i) => (
++          <div key={i} className="flex min-w-0 flex-1 flex-col gap-1.5" title={`${d.label}: ${d.values.map((v, j) => `${series[j].name} ${fmt(v)}`).join(" · ")}`}>
++            <div className="flex flex-1 items-end justify-center gap-0.5">
++              {d.values.map((v, j) => <div key={j} className="min-h-[2px] max-w-7 flex-1 rounded-t" style={{ height: `${(v / max) * 100}%`, background: series[j].color }} />)}
++            </div>
++            <div className="truncate text-center text-[10px] text-muted-foreground">{d.label}</div>
++          </div>
++        ))}
++      </div>
++      {series.length > 1 && (
++        <div className="mt-2 flex gap-4">
++          {series.map((s) => <span key={s.name} className="flex items-center gap-1.5 text-xs text-muted-foreground"><span className="h-2 w-2 rounded-sm" style={{ background: s.color }} />{s.name}</span>)}
++        </div>
++      )}
++    </div>
++  );
++}
++
++export function HBars({ items, fmt = (v: number) => String(v), color = "hsl(var(--primary))" }: { items: { label: string; value: number; color?: string }[]; fmt?: (v: number) => string; color?: string }) {
++  const max = Math.max(1, ...items.map((i) => i.value));
++  if (!items.length) return <p className="text-sm text-muted-foreground">Sem dados no período.</p>;
++  return (
++    <div className="flex flex-col gap-2.5">
++      {items.map((i) => (
++        <div key={i.label}>
++          <div className="flex justify-between gap-2 text-sm"><span className="truncate">{i.label}</span><b className="tabular-nums">{fmt(i.value)}</b></div>
++          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full" style={{ width: `${(i.value / max) * 100}%`, background: i.color ?? color }} /></div>
++        </div>
++      ))}
++    </div>
++  );
++}
++
++export function Chips<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string; count?: number }[] }) {
++  return (
++    <div className="flex flex-wrap gap-1.5">
++      {options.map((o) => (
++        <button key={o.value} onClick={() => onChange(o.value)} aria-pressed={value === o.value}
++          className={cn("h-8 rounded-full border px-3 text-sm font-medium", value === o.value ? "border-primary/50 bg-primary/10" : "text-muted-foreground hover:bg-secondary")}>
++          {o.label}{o.count !== undefined && <span className="ml-1.5 text-xs opacity-70">{o.count}</span>}
++        </button>
++      ))}
++    </div>
++  );
++}
++
++export function ListSkeleton() {
++  return <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-36 animate-pulse rounded-xl bg-secondary/60" />)}</div>;
++}
+diff --git a/src/features/modules/manager-page.tsx b/src/features/modules/manager-page.tsx
+new file mode 100644
+index 0000000..7a394c7
+--- /dev/null
++++ b/src/features/modules/manager-page.tsx
+@@ -0,0 +1,83 @@
++"use client";
++
++import { useState } from "react";
++import Link from "next/link";
++import { AlertTriangle, CheckCircle2, Clapperboard, Clock, CreditCard, Info, TrendingUp, Wallet } from "lucide-react";
++import { Card } from "@/components/ui/card";
++import { PageHeader } from "@/components/shared/page-header";
++import { UserAvatar } from "@/components/shared/user-avatar";
++import { isOpen, isOverdue } from "@/features/tasks/utils/filters";
++import type { Task, TeamMember } from "@/types/domain";
++import { todayKey } from "@/utils/date";
++import { INCOME_SOURCE, type Tx } from "./finance-page";
++import { brl, inRange, num, StatCard, useRows, type Row } from "./kit";
++import { PeriodPicker } from "./period-picker";
++import { rangeFor, type PeriodPreset } from "./periods";
++
++interface Content extends Row { status: string; publish_at: string | null }
++
++export function ManagerPage({ workspaceId, userId, tasks, members, seeAll }: { workspaceId: string; userId: string; tasks: Task[]; members: TeamMember[]; seeAll: boolean }) {
++  const [preset, setPreset] = useState<PeriodPreset>("month");
++  const [custom, setCustom] = useState({ from: todayKey(), to: todayKey() });
++  const r = rangeFor(preset, custom);
++  const txs = useRows<Tx>("financial_transactions", { workspaceId, userId, limit: 5000 }).rows.filter((t) => inRange(t.transaction_date, r.from, r.to));
++  const content = useRows<Content>("content_items", { workspaceId }).rows;
++  const sum = (l: Tx[]) => l.reduce((s, t) => s + num(t.amount), 0);
++  const income = txs.filter((t) => t.type === "income"), expense = txs.filter((t) => t.type === "expense");
++  const bySrc = (k: string) => income.filter((t) => (t.income_source ?? "other") === k);
++  const today = todayKey();
++  const doneIn = tasks.filter((t) => t.status === "done" && t.completed_at && inRange(t.completed_at.slice(0, 10), r.from, r.to));
++  const team = members.filter((m) => m.status === "active" && (seeAll || m.userId === userId)).map((m) => ({
++    m, open: tasks.filter((t) => t.assignee_id === m.userId && isOpen(t)).length,
++    late: tasks.filter((t) => t.assignee_id === m.userId && isOverdue(t, today)).length,
++    done: doneIn.filter((t) => t.assignee_id === m.userId).length,
++  }));
++  const LABEL: Record<string, string> = { new_client: "Novos clientes", renewal: "Renovações", service: "Serviços", other: "Outras entradas" };
++
++  return (
++    <div>
++      <PageHeader title="Central do Gestor" description="Visão financeira e operacional resumida do período." />
++      <PeriodPicker value={preset} onChange={setPreset} custom={custom} setCustom={setCustom}
++        presets={[{ value: "month", label: "Este mês" }, { value: "lastMonth", label: "Mês passado" }, { value: "3m", label: "Últimos 3 meses" }, { value: "year", label: "Este ano" }, { value: "custom", label: "Personalizado" }]} />
++      <h2 className="mb-2 text-sm font-semibold text-muted-foreground">Financeiro</h2>
++      <div className="mb-3 grid gap-3 sm:grid-cols-3">
++        <StatCard label="Receitas" value={brl(sum(income))} icon={TrendingUp} tone="success" />
++        <StatCard label="Despesas" value={brl(sum(expense))} icon={CreditCard} tone="danger" />
++        <StatCard label="Saldo" value={brl(sum(income) - sum(expense))} icon={Wallet} tone={sum(income) - sum(expense) < 0 ? "danger" : undefined} />
++      </div>
++      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
++        {Object.keys(INCOME_SOURCE).map((k) => <StatCard key={k} label={LABEL[k]} value={brl(sum(bySrc(k)))} hint={`${bySrc(k).length} lançamento(s)`} />)}
++      </div>
++      {txs.length === 0 && (
++        <p className="mb-6 flex items-start gap-2 rounded-lg bg-primary/10 px-4 py-2.5 text-sm">
++          <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
++          <span>Os números financeiros vêm de <Link href="/financas" className="font-semibold text-primary hover:underline">Finanças</Link>. Ao lançar uma receita, escolha a origem (novo cliente, renovação, serviço).</span>
++        </p>
++      )}
++      <h2 className="mb-2 text-sm font-semibold text-muted-foreground">Operacional</h2>
++      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
++        <StatCard label="Tarefas concluídas no período" value={doneIn.length} icon={CheckCircle2} tone="success" />
++        <StatCard label="Tarefas abertas" value={tasks.filter(isOpen).length} icon={Clock} />
++        <StatCard label="Atrasadas" value={tasks.filter((t) => isOverdue(t, today)).length} icon={AlertTriangle} tone="danger" />
++        <StatCard label="Conteúdos publicados" value={content.filter((c) => c.status === "published" && inRange(c.publish_at?.slice(0, 10), r.from, r.to)).length} icon={Clapperboard} />
++      </div>
++      <Card className="overflow-x-auto">
++        <table className="w-full text-sm">
++          <thead className="border-b bg-surface text-left text-xs text-muted-foreground">
++            <tr><th className="px-4 py-3 font-medium">Membro</th><th className="px-4 py-3 font-medium">Abertas</th><th className="px-4 py-3 font-medium">Atrasadas</th><th className="px-4 py-3 font-medium">Concluídas no período</th></tr>
++          </thead>
++          <tbody>
++            {team.map((x) => (
++              <tr key={x.m.userId} className="border-b last:border-0">
++                <td className="px-4 py-3"><span className="flex items-center gap-2"><UserAvatar name={x.m.fullName} src={x.m.avatarUrl} size="xs" />{x.m.fullName}</span></td>
++                <td className="px-4 py-3 tabular-nums">{x.open}</td>
++                <td className={x.late ? "px-4 py-3 font-bold tabular-nums text-destructive" : "px-4 py-3 tabular-nums"}>{x.late}</td>
++                <td className="px-4 py-3 tabular-nums">{x.done}</td>
++              </tr>
++            ))}
++          </tbody>
++        </table>
++      </Card>
++    </div>
++  );
++}
+diff --git a/src/features/modules/memory-page.tsx b/src/features/modules/memory-page.tsx
+new file mode 100644
+index 0000000..063ceef
+--- /dev/null
++++ b/src/features/modules/memory-page.tsx
+@@ -0,0 +1,73 @@
++"use client";
++
++import { useState } from "react";
++import { Lightbulb, Plus, Search, Trash2 } from "lucide-react";
++import { toast } from "sonner";
++import { Badge } from "@/components/ui/badge";
++import { Button } from "@/components/ui/button";
++import { Card } from "@/components/ui/card";
++import { Input } from "@/components/ui/input";
++import { ConfirmDialog } from "@/components/shared/confirm-dialog";
++import { EmptyState } from "@/components/shared/empty-state";
++import { PageHeader } from "@/components/shared/page-header";
++import { formatDateKey, todayKey } from "@/utils/date";
++import { Chips, FormDialog, ListSkeleton, useRows, type FieldSpec, type FieldValues, type Row } from "./kit";
++
++const CAT = { learning: "Aprendizado", process: "Processo", idea: "Ideia", decision: "Decisão", reference: "Referência", important: "Informação importante" } as const;
++const VARIANT = { learning: "info", process: "violet", idea: "warning", decision: "default", reference: "secondary", important: "destructive" } as const;
++type Cat = keyof typeof CAT;
++interface Memory extends Row { title: string; content: string; category: Cat; tags: string[]; memory_date: string }
++
++export function MemoryPage({ workspaceId, userId }: { workspaceId: string; userId: string }) {
++  const { rows, loading, insert, update, remove } = useRows<Memory>("memories", { workspaceId, userId, order: { column: "memory_date" } });
++  const [q, setQ] = useState("");
++  const [cat, setCat] = useState<"" | Cat>("");
++  const [editing, setEditing] = useState<FieldValues | null>(null);
++  const [removing, setRemoving] = useState<FieldValues | null>(null);
++  const tags = [...new Set(rows.flatMap((m) => m.tags ?? []))].sort();
++  const list = rows.filter((m) => (!cat || m.category === cat) && (!q || `${m.title} ${m.content} ${(m.tags ?? []).join(" ")}`.toLowerCase().includes(q.toLowerCase())));
++  const fields: FieldSpec[] = [
++    { name: "title", label: "Título", required: true, span: true, maxLength: 200 },
++    { name: "category", label: "Categoria", type: "select", options: Object.entries(CAT).map(([value, label]) => ({ value, label })) },
++    { name: "memory_date", label: "Data", type: "date", required: true },
++    { name: "content", label: "Conteúdo", type: "textarea", span: true, rows: 7, required: true },
++    { name: "tags", label: "Tags", type: "tags", span: true },
++  ];
++  async function save(v: FieldValues) {
++    const row = { title: String(v.title).trim(), category: v.category, memory_date: v.memory_date, content: String(v.content), tags: v.tags ?? [] };
++    const ok = v.id ? await update(String(v.id), row) : await insert(row);
++    if (ok) toast.success("Memória salva.");
++    return !!ok;
++  }
++  return (
++    <div>
++      <PageHeader title="Memória" description="Sua base de conhecimento: aprendizados, processos, ideias e decisões."
++        actions={<Button onClick={() => setEditing({ category: "learning", memory_date: todayKey(), tags: [] })}><Plus /> Nova memória</Button>} />
++      <div className="relative mb-3">
++        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
++        <Input className="pl-9" placeholder="Pesquisar em títulos, conteúdo e tags" aria-label="Pesquisar memórias" value={q} onChange={(e) => setQ(e.target.value)} />
++      </div>
++      <div className="mb-4 overflow-x-auto">
++        <Chips value={cat} onChange={setCat} options={[{ value: "", label: "Todas", count: rows.length }, ...Object.entries(CAT).map(([value, label]) => ({ value: value as Cat, label, count: rows.filter((m) => m.category === value).length }))]} />
++      </div>
++      {loading ? <ListSkeleton /> : list.length === 0 ? (
++        <EmptyState icon={Lightbulb} title={rows.length ? "Nada encontrado" : "Comece sua base de conhecimento"} description="Guarde o que aprendeu, como um processo funciona ou por que uma decisão foi tomada." />
++      ) : (
++        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
++          {list.map((m) => (
++            <Card key={m.id} role="button" tabIndex={0} className="cursor-pointer p-5 hover:border-primary/40" onClick={() => setEditing({ ...m })} onKeyDown={(e) => e.key === "Enter" && setEditing({ ...m })}>
++              <div className="flex items-center justify-between"><Badge variant={VARIANT[m.category]}>{CAT[m.category]}</Badge><span className="text-xs text-muted-foreground">{formatDateKey(m.memory_date, "dd/MM/yyyy")}</span></div>
++              <p className="mb-1 mt-2 font-semibold">{m.title}</p>
++              <p className="line-clamp-3 whitespace-pre-wrap text-sm text-muted-foreground">{m.content}</p>
++              {(m.tags ?? []).length > 0 && <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">{m.tags.map((t) => <span key={t}>#{t}</span>)}</div>}
++            </Card>
++          ))}
++        </div>
++      )}
++      <FormDialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)} wide title={editing?.id ? "Editar memória" : "Nova memória"} fields={fields} initial={editing ?? {}} tagSuggestions={tags} onSubmit={save}
++        extra={editing?.id ? <Button type="button" variant="ghost" className="text-destructive" onClick={() => { setRemoving(editing); setEditing(null); }}><Trash2 /> Excluir</Button> : undefined} />
++      <ConfirmDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)} title="Excluir memória?" description={`"${String(removing?.title ?? "")}" será excluída.`}
++        onConfirm={async () => { if (removing?.id) await remove(String(removing.id)); }} />
++    </div>
++  );
++}

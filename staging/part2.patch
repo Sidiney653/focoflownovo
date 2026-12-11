@@ -1,0 +1,466 @@
+diff --git a/src/features/modules/finance-page.tsx b/src/features/modules/finance-page.tsx
+new file mode 100644
+index 0000000..63dea57
+--- /dev/null
++++ b/src/features/modules/finance-page.tsx
+@@ -0,0 +1,122 @@
++"use client";
++
++import { useState } from "react";
++import { ChevronLeft, ChevronRight, CreditCard, Pencil, Plus, Search, Trash2, TrendingUp, Wallet } from "lucide-react";
++import { toast } from "sonner";
++import { Button } from "@/components/ui/button";
++import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
++import { Input } from "@/components/ui/input";
++import { ConfirmDialog } from "@/components/shared/confirm-dialog";
++import { EmptyState } from "@/components/shared/empty-state";
++import { PageHeader } from "@/components/shared/page-header";
++import { cn } from "@/lib/utils";
++import { formatDateKey, todayKey } from "@/utils/date";
++import { Bars, brl, Chips, FormDialog, HBars, num, RowMenu, StatCard, useRows, type FieldSpec, type FieldValues, type Row } from "./kit";
++
++export const INCOME_SOURCE = { new_client: "Novo cliente", renewal: "Renovação", service: "Serviço", other: "Outras entradas" } as const;
++const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
++const MONTHS_FULL = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
++const CATS = ["Salário", "Vendas", "Serviços", "Investimentos", "Moradia", "Alimentação", "Transporte", "Saúde", "Educação", "Lazer", "Ferramentas", "Impostos", "Marketing", "Outros"];
++
++export interface Tx extends Row {
++  type: "income" | "expense"; description: string; amount: number; category: string | null;
++  income_source: keyof typeof INCOME_SOURCE | null; transaction_date: string; notes: string | null; created_at: string;
++}
++const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
++
++export function FinancePage({ workspaceId, userId }: { workspaceId: string; userId: string }) {
++  const { rows, insert, update, remove } = useRows<Tx>("financial_transactions", { workspaceId, userId, order: { column: "transaction_date" }, limit: 5000 });
++  const [month, setMonth] = useState(monthKey(new Date()));
++  const [type, setType] = useState<"" | "income" | "expense">("");
++  const [q, setQ] = useState("");
++  const [editing, setEditing] = useState<FieldValues | null>(null);
++  const [removing, setRemoving] = useState<Tx | null>(null);
++  const [y, m] = month.split("-").map(Number);
++  const inMonth = rows.filter((t) => t.transaction_date.startsWith(month));
++  const inc = inMonth.filter((t) => t.type === "income").reduce((s, t) => s + num(t.amount), 0);
++  const exp = inMonth.filter((t) => t.type === "expense").reduce((s, t) => s + num(t.amount), 0);
++  const chart = Array.from({ length: 6 }, (_, i) => {
++    const d = new Date(y, m - 6 + i, 1), k = monthKey(d), l = rows.filter((t) => t.transaction_date.startsWith(k));
++    return { label: MONTHS[d.getMonth()], values: [l.filter((t) => t.type === "income").reduce((s, t) => s + num(t.amount), 0), l.filter((t) => t.type === "expense").reduce((s, t) => s + num(t.amount), 0)] };
++  });
++  const byCat = Object.entries(inMonth.filter((t) => t.type === "expense").reduce<Record<string, number>>((a, t) => { const c = t.category || "Sem categoria"; a[c] = (a[c] ?? 0) + num(t.amount); return a; }, {}))
++    .map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value).slice(0, 6);
++  const shown = inMonth.filter((t) => (!type || t.type === type) && (!q || `${t.description} ${t.category ?? ""}`.toLowerCase().includes(q.toLowerCase())))
++    .sort((a, b) => b.transaction_date.localeCompare(a.transaction_date) || b.created_at.localeCompare(a.created_at));
++
++  const fields: FieldSpec[] = [
++    { name: "type", label: "Tipo", type: "select", options: [{ value: "income", label: "Receita" }, { value: "expense", label: "Despesa" }] },
++    { name: "amount", label: "Valor (R$)", type: "number", required: true, min: 0.01, step: "0.01", placeholder: "0,00" },
++    { name: "description", label: "Descrição", required: true, span: true, maxLength: 200 },
++    { name: "category", label: "Categoria", list: [...new Set([...CATS, ...rows.map((t) => t.category).filter((c): c is string => !!c)])], maxLength: 60 },
++    { name: "transaction_date", label: "Data", type: "date", required: true },
++    { name: "income_source", label: "Origem da receita", type: "select", span: true, when: (v) => v.type === "income", hint: "Usado na Central do Gestor.", options: Object.entries(INCOME_SOURCE).map(([value, label]) => ({ value, label })) },
++    { name: "notes", label: "Observações", type: "textarea", span: true, rows: 2 },
++  ];
++  async function save(v: FieldValues) {
++    const row = {
++      type: v.type, amount: num(v.amount), description: String(v.description).trim(), category: String(v.category ?? "").trim() || null,
++      transaction_date: v.transaction_date, income_source: v.type === "income" ? v.income_source || "other" : null, notes: String(v.notes ?? "").trim() || null,
++    };
++    const ok = v.id ? await update(String(v.id), row) : await insert(row);
++    if (ok) { setMonth(String(v.transaction_date).slice(0, 7)); toast.success("Lançamento salvo."); }
++    return !!ok;
++  }
++  const move = (d: number) => setMonth(monthKey(new Date(y, m - 1 + d, 1)));
++
++  return (
++    <div>
++      <PageHeader title="Finanças" description="Receitas e despesas pessoais e profissionais." actions={<>
++        <Button variant="outline" onClick={() => setEditing({ type: "expense", transaction_date: todayKey(), category: "", notes: "" })}><Plus /> Despesa</Button>
++        <Button onClick={() => setEditing({ type: "income", transaction_date: todayKey(), income_source: "service", category: "", notes: "" })}><Plus /> Receita</Button>
++      </>} />
++      <div className="mb-4 flex items-center gap-2">
++        <Button variant="outline" size="icon" onClick={() => move(-1)} aria-label="Mês anterior"><ChevronLeft /></Button>
++        <b className="min-w-[160px] text-center capitalize">{MONTHS_FULL[m - 1]} de {y}</b>
++        <Button variant="outline" size="icon" onClick={() => move(1)} aria-label="Próximo mês"><ChevronRight /></Button>
++      </div>
++      <div className="mb-5 grid gap-3 sm:grid-cols-3">
++        <StatCard label="Total receitas" value={brl(inc)} icon={TrendingUp} tone="success" />
++        <StatCard label="Total despesas" value={brl(exp)} icon={CreditCard} tone="danger" />
++        <StatCard label="Saldo" value={brl(inc - exp)} icon={Wallet} tone={inc - exp < 0 ? "danger" : undefined} />
++      </div>
++      <div className="mb-5 grid gap-4 lg:grid-cols-[1.4fr_1fr]">
++        <Card><CardHeader><CardTitle>Últimos 6 meses</CardTitle></CardHeader><CardContent>
++          <Bars data={chart} fmt={brl} series={[{ name: "Receitas", color: "hsl(var(--success))" }, { name: "Despesas", color: "hsl(var(--destructive))" }]} />
++        </CardContent></Card>
++        <Card><CardHeader><CardTitle>Despesas por categoria</CardTitle></CardHeader><CardContent><HBars items={byCat} fmt={brl} color="hsl(var(--destructive))" /></CardContent></Card>
++      </div>
++      <div className="mb-3 flex flex-col gap-2 sm:flex-row">
++        <div className="relative flex-1">
++          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
++          <Input className="pl-9" placeholder="Buscar lançamento" aria-label="Buscar lançamento" value={q} onChange={(e) => setQ(e.target.value)} />
++        </div>
++        <Chips value={type} onChange={setType} options={[{ value: "", label: "Todos" }, { value: "income", label: "Receitas" }, { value: "expense", label: "Despesas" }]} />
++      </div>
++      {shown.length === 0 ? (
++        <EmptyState icon={Wallet} title="Nenhum lançamento neste mês" description="Registre receitas e despesas para ver totais, saldo e gráficos." />
++      ) : (
++        <Card className="divide-y">
++          {shown.map((t) => (
++            <div key={t.id} role="button" tabIndex={0} className="flex cursor-pointer items-center gap-3 px-4 py-3 hover:bg-secondary/40"
++              onClick={() => setEditing({ ...t, category: t.category ?? "", notes: t.notes ?? "", income_source: t.income_source ?? "service" })}>
++              <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-lg font-bold", t.type === "income" ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive")}>{t.type === "income" ? "+" : "−"}</span>
++              <div className="min-w-0 flex-1">
++                <p className="truncate font-medium">{t.description}</p>
++                <p className="text-xs text-muted-foreground">{formatDateKey(t.transaction_date, "dd/MM/yyyy")}{t.category ? ` · ${t.category}` : ""}{t.type === "income" && t.income_source ? ` · ${INCOME_SOURCE[t.income_source]}` : ""}</p>
++              </div>
++              <b className={cn("tabular-nums", t.type === "income" ? "text-success" : "text-destructive")}>{t.type === "expense" ? "−" : ""}{brl(t.amount)}</b>
++              <RowMenu label="Ações" items={[
++                { label: "Editar", icon: Pencil, onSelect: () => setEditing({ ...t, category: t.category ?? "", notes: t.notes ?? "", income_source: t.income_source ?? "service" }) },
++                { label: "Excluir", icon: Trash2, destructive: true, onSelect: () => setRemoving(t) },
++              ]} />
++            </div>
++          ))}
++        </Card>
++      )}
++      <FormDialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)} title={editing?.id ? "Editar lançamento" : editing?.type === "income" ? "Nova receita" : "Nova despesa"} fields={fields} initial={editing ?? {}} onSubmit={save} />
++      <ConfirmDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)} title="Excluir lançamento?" description={`"${removing?.description ?? ""}" (${brl(removing?.amount)}) será excluído.`}
++        onConfirm={async () => { if (removing) await remove(removing.id); }} />
++    </div>
++  );
++}
+diff --git a/src/features/modules/focus-page.tsx b/src/features/modules/focus-page.tsx
+new file mode 100644
+index 0000000..1d23fd0
+--- /dev/null
++++ b/src/features/modules/focus-page.tsx
+@@ -0,0 +1,95 @@
++"use client";
++
++import { useEffect, useState } from "react";
++import { BarChart3, Timer, X } from "lucide-react";
++import { startOfWeek } from "date-fns";
++import { Badge } from "@/components/ui/badge";
++import { Button } from "@/components/ui/button";
++import { Card } from "@/components/ui/card";
++import { Input } from "@/components/ui/input";
++import { PageHeader } from "@/components/shared/page-header";
++import { isOpen } from "@/features/tasks/utils/filters";
++import type { Task } from "@/types/domain";
++import { timeAgo, toDateKey, todayKey } from "@/utils/date";
++import { Chips, nativeSelect, num, StatCard, useRows, type Row } from "./kit";
++import { fmtClock, useFocus } from "./focus-provider";
++
++interface Session extends Row { task_id: string | null; planned_minutes: number; actual_seconds: number; started_at: string; status: "completed" | "interrupted" }
++
++export function FocusPage({ workspaceId, userId, tasks }: { workspaceId: string; userId: string; tasks: Task[] }) {
++  const f = useFocus();
++  const sessions = useRows<Session>("focus_sessions", { workspaceId, userId, order: { column: "started_at" }, limit: 500 });
++  const [mins, setMins] = useState("30");
++  const { reload } = sessions;
++  useEffect(() => { if (f.savedVersion) reload(); }, [f.savedVersion, reload]);
++  const myOpen = tasks.filter((t) => isOpen(t) && (t.assignee_id === userId || t.collaborator_ids.includes(userId) || t.created_by === userId));
++  const idle = f.state.status === "idle";
++  const total = f.state.planned * 60;
++  const frac = idle ? 1 : f.remaining / total;
++  const R = 108, C = 2 * Math.PI * R;
++  const today = todayKey(), weekStart = toDateKey(startOfWeek(new Date(), { weekStartsOn: 1 }));
++  const minsOf = (l: Session[]) => Math.round(l.reduce((s, x) => s + num(x.actual_seconds), 0) / 60);
++  const todayList = sessions.rows.filter((s) => toDateKey(new Date(s.started_at)) === today);
++  const task = tasks.find((t) => t.id === f.state.taskId);
++  const preset = f.state.custom ? "custom" : String(f.state.planned);
++
++  return (
++    <div>
++      <PageHeader title="Modo Foco" description="Sessões no estilo Pomodoro, ligadas às suas tarefas." />
++      <div className="grid items-start gap-4 lg:grid-cols-[1.1fr_1fr]">
++        <Card className="flex flex-col items-center gap-5 p-6">
++          {idle && (
++            <Chips value={preset} onChange={(v) => (v === "custom" ? f.setPlan(Math.max(1, Math.min(480, Math.round(num(mins)) || 30)), true) : f.setPlan(Number(v), false))}
++              options={[{ value: "25", label: "25 min" }, { value: "50", label: "50 min" }, { value: "custom", label: "Personalizado" }]} />
++          )}
++          {idle && f.state.custom && (
++            <label className="flex items-center gap-2 text-sm text-muted-foreground">Minutos
++              <Input type="number" min={1} max={480} className="h-9 w-24" value={mins} onChange={(e) => { setMins(e.target.value); const n = Math.round(num(e.target.value)); if (n >= 1 && n <= 480) f.setPlan(n, true); }} />
++            </label>
++          )}
++          <div className="relative h-60 w-60" role="timer" aria-label={`Tempo restante ${fmtClock(idle ? total : f.remaining)}`}>
++            <svg viewBox="0 0 240 240" className="h-full w-full -rotate-90">
++              <circle cx="120" cy="120" r={R} fill="none" stroke="hsl(var(--secondary))" strokeWidth="12" />
++              <circle cx="120" cy="120" r={R} fill="none" stroke="hsl(var(--primary))" strokeWidth="12" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - frac)} style={{ transition: "stroke-dashoffset .9s linear" }} />
++            </svg>
++            <div className="absolute inset-0 flex flex-col items-center justify-center">
++              <b className="text-5xl font-extrabold tabular-nums">{fmtClock(idle ? total : f.remaining)}</b>
++              <span className="text-sm text-muted-foreground">{idle ? "pronto para começar" : f.state.status === "paused" ? "pausado" : "foco total"}</span>
++            </div>
++          </div>
++          <label className="flex w-full max-w-md flex-col gap-1.5 text-sm text-muted-foreground">Tarefa atual
++            <select className={nativeSelect} value={f.state.taskId ?? ""} onChange={(e) => f.setTask(e.target.value || null)}>
++              <option value="">Sem tarefa específica</option>
++              {myOpen.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
++            </select>
++          </label>
++          {!idle && task && <p className="text-sm text-muted-foreground">Focando em: <b className="text-foreground">{task.title}</b></p>}
++          <div className="flex flex-wrap justify-center gap-2">
++            {idle && <Button size="lg" onClick={f.start}><Timer /> Iniciar</Button>}
++            {f.state.status === "running" && <Button variant="secondary" onClick={f.pause}>Pausar</Button>}
++            {f.state.status === "paused" && <Button onClick={f.resume}>Continuar</Button>}
++            {!idle && <Button variant="outline" onClick={f.finish}>Finalizar</Button>}
++          </div>
++        </Card>
++        <div className="flex flex-col gap-4">
++          <div className="grid grid-cols-2 gap-3">
++            <StatCard label="Hoje" value={`${minsOf(todayList)} min`} hint={`${todayList.length} sessão(ões)`} icon={Timer} />
++            <StatCard label="Esta semana" value={`${minsOf(sessions.rows.filter((s) => toDateKey(new Date(s.started_at)) >= weekStart))} min`} icon={BarChart3} />
++          </div>
++          <Card className="p-5">
++            <h3 className="mb-2 font-semibold">Histórico de sessões</h3>
++            {sessions.rows.length === 0 ? <p className="text-sm text-muted-foreground">Suas sessões concluídas e interrompidas aparecerão aqui.</p> : sessions.rows.slice(0, 15).map((s) => (
++              <div key={s.id} className="flex items-center gap-2 border-b py-2 last:border-0">
++                <Badge variant={s.status === "completed" ? "success" : "warning"}>{s.status === "completed" ? "Concluída" : "Interrompida"}</Badge>
++                <span className="min-w-0 flex-1 truncate text-sm">{tasks.find((t) => t.id === s.task_id)?.title ?? "Sem tarefa"}</span>
++                <b className="text-sm tabular-nums">{Math.round(num(s.actual_seconds) / 60)} min</b>
++                <span className="hidden text-xs text-muted-foreground sm:inline">{timeAgo(s.started_at)}</span>
++                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => sessions.remove(s.id)} aria-label="Excluir sessão"><X className="!h-3.5 !w-3.5" /></Button>
++              </div>
++            ))}
++          </Card>
++        </div>
++      </div>
++    </div>
++  );
++}
+diff --git a/src/features/modules/focus-provider.tsx b/src/features/modules/focus-provider.tsx
+new file mode 100644
+index 0000000..097e6fa
+--- /dev/null
++++ b/src/features/modules/focus-provider.tsx
+@@ -0,0 +1,79 @@
++"use client";
++
++import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
++import Link from "next/link";
++import { Timer } from "lucide-react";
++import { toast } from "sonner";
++import { createClient } from "@/lib/supabase/client";
++import { toUserMessage } from "@/utils/errors";
++
++interface FocusState { status: "idle" | "running" | "paused"; planned: number; custom: boolean; taskId: string | null; endAt: number; remaining: number; startedAt: string | null; accumulated: number; runStart: number }
++interface FocusApi {
++  state: FocusState; remaining: number; savedVersion: number;
++  setPlan: (minutes: number, custom: boolean) => void; setTask: (id: string | null) => void;
++  start: () => void; pause: () => void; resume: () => void; finish: () => void;
++}
++const FocusCtx = createContext<FocusApi | null>(null);
++export const useFocus = () => { const c = useContext(FocusCtx); if (!c) throw new Error("FocusProvider ausente"); return c; };
++export const fmtClock = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
++
++/** Cronômetro do Modo Foco: fica no layout para continuar rodando ao trocar de página. */
++export function FocusProvider({ workspaceId, userId, children }: { workspaceId: string; userId: string; children: React.ReactNode }) {
++  const [state, setState] = useState<FocusState>({ status: "idle", planned: 25, custom: false, taskId: null, endAt: 0, remaining: 1500, startedAt: null, accumulated: 0, runStart: 0 });
++  const [, tick] = useState(0);
++  const [savedVersion, setSavedVersion] = useState(0);
++  const ref = useRef(state);
++  ref.current = state;
++
++  const save = useCallback(async (status: "completed" | "interrupted") => {
++    const s = ref.current;
++    const actual = Math.round(s.accumulated + (s.status === "running" ? (Date.now() - s.runStart) / 1000 : 0));
++    setState((x) => ({ ...x, status: "idle", remaining: x.planned * 60, accumulated: 0, startedAt: null }));
++    if (actual < 10) return;
++    const { error } = await createClient().from("focus_sessions").insert({
++      workspace_id: workspaceId, user_id: userId, task_id: s.taskId, planned_minutes: s.planned,
++      actual_seconds: Math.min(actual, s.planned * 60), started_at: s.startedAt, ended_at: new Date().toISOString(), status,
++    });
++    if (error) toast.error(toUserMessage(error));
++    else setSavedVersion((v) => v + 1);
++  }, [workspaceId, userId]);
++
++  useEffect(() => {
++    if (state.status !== "running") return;
++    const id = setInterval(() => {
++      if (ref.current.endAt - Date.now() <= 0) {
++        clearInterval(id);
++        try {
++          const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
++          const a = new Ctx(); const o = a.createOscillator(); o.frequency.value = 880; o.connect(a.destination); o.start(); setTimeout(() => { o.stop(); a.close(); }, 400);
++        } catch { /* sem áudio */ }
++        toast.success("Sessão de foco concluída! 🎯", { description: "Faça uma pausa curta antes da próxima." });
++        save("completed");
++      } else tick((n) => n + 1);
++    }, 500);
++    return () => clearInterval(id);
++  }, [state.status, save]);
++
++  const remaining = state.status === "running" ? Math.max(0, Math.round((state.endAt - Date.now()) / 1000)) : state.remaining;
++  const api: FocusApi = {
++    state, remaining, savedVersion,
++    setPlan: (m, custom) => setState((s) => (s.status === "idle" ? { ...s, planned: m, custom, remaining: m * 60 } : s)),
++    setTask: (id) => setState((s) => ({ ...s, taskId: id })),
++    start: () => setState((s) => ({ ...s, status: "running", startedAt: new Date().toISOString(), runStart: Date.now(), endAt: Date.now() + s.planned * 60000, accumulated: 0 })),
++    pause: () => setState((s) => ({ ...s, status: "paused", remaining: Math.max(0, Math.round((s.endAt - Date.now()) / 1000)), accumulated: s.accumulated + (Date.now() - s.runStart) / 1000 })),
++    resume: () => setState((s) => ({ ...s, status: "running", runStart: Date.now(), endAt: Date.now() + s.remaining * 1000 })),
++    finish: () => { save("interrupted"); toast("Sessão finalizada e registrada."); },
++  };
++  return <FocusCtx.Provider value={api}>{children}</FocusCtx.Provider>;
++}
++
++/** Indicador no topo enquanto o cronômetro está ativo. */
++export function FocusChip() {
++  const f = useContext(FocusCtx);
++  if (!f || f.state.status === "idle") return null;
++  return (
++    <Link href="/foco" className="inline-flex h-8 items-center gap-1.5 rounded-full border border-primary/50 bg-primary/10 px-3 text-sm font-bold tabular-nums" aria-label="Abrir Modo Foco">
++      <Timer className="h-4 w-4 text-primary" />{fmtClock(f.remaining)}{f.state.status === "paused" && <span className="text-xs font-normal text-muted-foreground">pausado</span>}
++    </Link>
++  );
++}
+diff --git a/src/features/modules/goals-page.tsx b/src/features/modules/goals-page.tsx
+new file mode 100644
+index 0000000..248ef33
+--- /dev/null
++++ b/src/features/modules/goals-page.tsx
+@@ -0,0 +1,146 @@
++"use client";
++
++import { useState } from "react";
++import { CheckCircle2, Pencil, Plus, Target, Trash2, TrendingUp, AlertTriangle } from "lucide-react";
++import { toast } from "sonner";
++import { Button } from "@/components/ui/button";
++import { Card } from "@/components/ui/card";
++import { Input } from "@/components/ui/input";
++import { Progress } from "@/components/ui/progress";
++import { Badge } from "@/components/ui/badge";
++import { ConfirmDialog } from "@/components/shared/confirm-dialog";
++import { EmptyState } from "@/components/shared/empty-state";
++import { PageHeader } from "@/components/shared/page-header";
++import { formatDateKey, todayKey } from "@/utils/date";
++import { differenceInCalendarDays } from "date-fns";
++import { parseDateKey } from "@/utils/date";
++import { Chips, FormDialog, ListSkeleton, nativeSelect, num, pct, RowMenu, StatCard, useRows, type FieldSpec, type FieldValues, type Row } from "./kit";
++
++export const GOAL_CATEGORY = { personal: "Pessoal", professional: "Profissional", financial: "Financeira" } as const;
++export const GOAL_STATUS = { not_started: "Não iniciada", in_progress: "Em andamento", completed: "Concluída", cancelled: "Cancelada" } as const;
++
++interface Goal extends Row {
++  title: string; description: string | null; target_value: number | null; current_value: number; unit: string | null;
++  due_date: string | null; category: keyof typeof GOAL_CATEGORY; status: keyof typeof GOAL_STATUS;
++}
++
++/** Sem meta numérica, o valor atual é o progresso em % */
++export const goalProgress = (g: { target_value: number | null; current_value: number }) =>
++  num(g.target_value) > 0 ? pct(num(g.current_value), num(g.target_value)) : Math.max(0, Math.min(100, num(g.current_value)));
++
++const fields: FieldSpec[] = [
++  { name: "title", label: "Título", required: true, span: true, maxLength: 200, placeholder: "Ex.: Finalizar 20 projetos" },
++  { name: "description", label: "Descrição", type: "textarea", span: true, rows: 2 },
++  { name: "category", label: "Categoria", type: "select", options: Object.entries(GOAL_CATEGORY).map(([value, label]) => ({ value, label })) },
++  { name: "status", label: "Status", type: "select", options: Object.entries(GOAL_STATUS).map(([value, label]) => ({ value, label })) },
++  { name: "target_value", label: "Meta numérica (opcional)", type: "number", min: 0, placeholder: "Ex.: 20" },
++  { name: "current_value", label: "Valor atual", type: "number", min: 0, when: (v) => num(v.target_value) > 0 },
++  { name: "progress", label: "Progresso (%)", type: "number", min: 0, max: 100, when: (v) => !(num(v.target_value) > 0), hint: "Usado quando não há meta numérica." },
++  { name: "unit", label: "Unidade", maxLength: 20, placeholder: "projetos, R$, km", when: (v) => num(v.target_value) > 0 },
++  { name: "due_date", label: "Prazo", type: "date" },
++];
++
++export function GoalsPage({ workspaceId, userId }: { workspaceId: string; userId: string }) {
++  const { rows, loading, insert, update, remove } = useRows<Goal>("goals", { workspaceId, userId, order: { column: "created_at" } });
++  const [editing, setEditing] = useState<FieldValues | null>(null);
++  const [removing, setRemoving] = useState<Goal | null>(null);
++  const [cat, setCat] = useState<"" | keyof typeof GOAL_CATEGORY>("");
++  const [status, setStatus] = useState("");
++  const [bump, setBump] = useState<Record<string, string>>({});
++  const today = todayKey();
++
++  const list = rows
++    .filter((g) => (!cat || g.category === cat) && (!status || g.status === status))
++    .sort((a, b) => Number(a.status === "completed") - Number(b.status === "completed") || (a.due_date ?? "9").localeCompare(b.due_date ?? "9"));
++  const active = rows.filter((g) => g.status === "in_progress");
++
++  async function save(v: FieldValues) {
++    const target = num(v.target_value) > 0 ? num(v.target_value) : null;
++    let statusValue = String(v.status);
++    const current = target ? num(v.current_value) : num(v.progress);
++    if (target && current >= target && statusValue === "in_progress") { statusValue = "completed"; toast.success("Meta atingida! 🎯"); }
++    const row = {
++      title: String(v.title).trim(), description: String(v.description ?? "").trim() || null, category: v.category, status: statusValue,
++      target_value: target, current_value: current, unit: target ? String(v.unit ?? "").trim() || null : null, due_date: v.due_date || null,
++    };
++    const ok = v.id ? await update(String(v.id), row) : await insert(row);
++    return !!ok;
++  }
++
++  async function addProgress(g: Goal, delta: number) {
++    const current = Math.max(0, num(g.current_value) + delta);
++    const done = num(g.target_value) > 0 && current >= num(g.target_value) && g.status !== "completed";
++    await update(g.id, { current_value: current, status: done ? "completed" : g.status === "not_started" ? "in_progress" : g.status });
++    if (done) toast.success("Meta atingida! 🎯", { description: g.title });
++  }
++
++  const openNew = () => setEditing({ category: "personal", status: "in_progress", target_value: "", current_value: 0, progress: 0, unit: "", due_date: "" });
++
++  return (
++    <div>
++      <PageHeader title="Metas" description="Objetivos pessoais, profissionais e financeiros com progresso visível." actions={<Button onClick={openNew}><Plus /> Nova meta</Button>} />
++      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
++        <StatCard label="Em andamento" value={active.length} icon={Target} />
++        <StatCard label="Concluídas" value={rows.filter((g) => g.status === "completed").length} icon={CheckCircle2} tone="success" />
++        <StatCard label="Progresso médio" value={`${Math.round(active.reduce((s, g) => s + goalProgress(g), 0) / Math.max(1, active.length))}%`} icon={TrendingUp} />
++        <StatCard label="Vencidas" value={active.filter((g) => g.due_date && g.due_date < today).length} icon={AlertTriangle} tone="danger" />
++      </div>
++      <div className="mb-4 flex flex-wrap items-center gap-2">
++        <Chips value={cat} onChange={setCat} options={[{ value: "", label: "Todas" }, ...Object.entries(GOAL_CATEGORY).map(([value, label]) => ({ value: value as keyof typeof GOAL_CATEGORY, label }))]} />
++        <select className={`${nativeSelect} ml-auto w-44`} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
++          <option value="">Todos os status</option>
++          {Object.entries(GOAL_STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
++        </select>
++      </div>
++      {loading ? <ListSkeleton /> : list.length === 0 ? (
++        <EmptyState icon={Target} title={rows.length ? "Nenhuma meta neste filtro" : "Defina sua primeira meta"} description="Metas com número (ex.: 20 projetos) mostram o progresso automaticamente."
++          action={!rows.length ? <Button onClick={openNew}><Plus /> Nova meta</Button> : undefined} />
++      ) : (
++        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
++          {list.map((g) => {
++            const p = goalProgress(g);
++            const left = g.due_date ? differenceInCalendarDays(parseDateKey(g.due_date), parseDateKey(today)) : null;
++            const late = left !== null && left < 0 && g.status === "in_progress";
++            return (
++              <Card key={g.id} className="flex flex-col gap-3 p-5">
++                <div className="flex items-start gap-2">
++                  <div className="min-w-0 flex-1">
++                    <div className="mb-1.5 flex flex-wrap gap-1.5">
++                      <Badge>{GOAL_CATEGORY[g.category]}</Badge>
++                      <Badge variant={g.status === "completed" ? "success" : g.status === "cancelled" ? "outline" : g.status === "not_started" ? "secondary" : "info"}>{GOAL_STATUS[g.status]}</Badge>
++                    </div>
++                    <p className="font-semibold">{g.title}</p>
++                    {g.description && <p className="mt-0.5 text-sm text-muted-foreground">{g.description}</p>}
++                  </div>
++                  <RowMenu label={`Ações da meta ${g.title}`} items={[
++                    { label: "Editar", icon: Pencil, onSelect: () => setEditing({ ...g, target_value: g.target_value ?? "", progress: g.current_value, unit: g.unit ?? "", due_date: g.due_date ?? "", description: g.description ?? "" }) },
++                    { label: "Excluir", icon: Trash2, destructive: true, onSelect: () => setRemoving(g) },
++                  ]} />
++                </div>
++                <div className="flex items-center justify-between text-sm">
++                  <span className="font-semibold tabular-nums">{num(g.target_value) > 0 ? `${num(g.current_value)} / ${num(g.target_value)} ${g.unit ?? ""}` : "Progresso"}</span>
++                  <b className="tabular-nums text-primary">{p}%</b>
++                </div>
++                <Progress value={p} aria-label={`Progresso ${p}%`} />
++                <div className="flex flex-wrap items-center justify-between gap-2">
++                  <span className={late ? "text-xs font-semibold text-destructive" : "text-xs text-muted-foreground"}>
++                    {g.due_date ? (left! < 0 ? `Venceu há ${-left!} dia(s)` : left === 0 ? "Vence hoje" : `Faltam ${left} dia(s) · ${formatDateKey(g.due_date, "dd/MM/yyyy")}`) : "Sem prazo"}
++                  </span>
++                  {num(g.target_value) > 0 && g.status !== "completed" && (
++                    <span className="flex items-center gap-1">
++                      <Input type="number" min={0} className="h-8 w-16" placeholder="+1" aria-label="Quantidade" value={bump[g.id] ?? ""} onChange={(e) => setBump({ ...bump, [g.id]: e.target.value })} />
++                      <Button size="sm" variant="secondary" onClick={() => { addProgress(g, num(bump[g.id] || 1)); setBump({ ...bump, [g.id]: "" }); }}><Plus /> Somar</Button>
++                    </span>
++                  )}
++                </div>
++              </Card>
++            );
++          })}
++        </div>
++      )}
++      <FormDialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)} title={editing?.id ? "Editar meta" : "Nova meta"} fields={fields} initial={editing ?? {}} onSubmit={save} />
++      <ConfirmDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)} title="Excluir meta?" description={`"${removing?.title ?? ""}" será excluída.`}
++        onConfirm={async () => { if (removing && (await remove(removing.id))) toast.success("Meta excluída."); }} />
++    </div>
++  );
++}
