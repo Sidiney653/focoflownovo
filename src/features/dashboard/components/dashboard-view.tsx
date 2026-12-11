@@ -6,6 +6,7 @@ import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { AlarmClock, ArrowUpRight, CalendarCheck, CheckCircle2, Clock3, Flame, Repeat, Target, type LucideIcon } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CountUp } from "@/components/shared/count-up";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/shared/empty-state";
 import { UserAvatar } from "@/components/shared/user-avatar";
@@ -35,21 +36,28 @@ function greeting(hour: number) {
 
 interface StatProps {
   label: string;
-  value: number | string;
+  value: React.ReactNode;
   icon: LucideIcon;
   href?: string;
   tone?: "default" | "danger" | "success";
   hint?: string;
+  /** Posição na grade — define o atraso da entrada em cascata (55ms cada). */
+  index?: number;
+  /** Quando verdadeiro, o número fica vermelho (ex.: há atrasadas). */
+  dangerWhen?: boolean;
 }
 
-function Stat({ label, value, icon: Icon, href, tone = "default", hint }: StatProps) {
+function Stat({ label, value, icon: Icon, href, tone = "default", hint, index = 0, dangerWhen }: StatProps) {
   const body = (
-    <Card className={cn("h-full p-4 transition-colors", href && "hover:border-primary/40")}>
+    <Card
+      className={cn("cascade card-lift stat-lift h-full p-4 transition-colors", href && "hover:border-primary/40")}
+      style={{ animationDelay: `${Math.min(index, 10) * 55}ms` }}
+    >
       <div className="flex items-center justify-between">
         <span className="text-sm text-muted-foreground">{label}</span>
         <Icon className={cn("h-4 w-4", tone === "danger" ? "text-destructive" : tone === "success" ? "text-success" : "text-primary")} />
       </div>
-      <p className={cn("mt-2 text-3xl font-bold tabular-nums", tone === "danger" && Number(value) > 0 && "text-destructive")}>{value}</p>
+      <p className={cn("mt-2 text-3xl font-bold tabular-nums", tone === "danger" && dangerWhen && "text-destructive")}>{value}</p>
       {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
     </Card>
   );
@@ -91,16 +99,16 @@ export function DashboardView({ name, userId, tasks, activity, counters, radar }
       </header>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
-        <Stat label="Tarefas de hoje" value={dueToday} icon={CalendarCheck} href="/tarefas?atalho=today" />
-        <Stat label="Pendentes" value={pending} icon={Clock3} href="/tarefas?atalho=mine" />
-        <Stat label="Atrasadas" value={overdue} icon={AlarmClock} tone="danger" href="/tarefas?atalho=overdue" />
-        <Stat label="Concluídas" value={done} icon={CheckCircle2} tone="success" href="/tarefas?atalho=done" />
-        <Stat label="Metas em andamento" value={counters.goalsInProgress} icon={Target} />
-        <Stat label="Hábitos do dia" value={`${habitsDone}/${counters.activeHabits}`} icon={Repeat} />
+        <Stat label="Tarefas de hoje" value={<CountUp value={dueToday} />} icon={CalendarCheck} href="/tarefas?atalho=today" index={0} />
+        <Stat label="Pendentes" value={<CountUp value={pending} />} icon={Clock3} href="/tarefas?atalho=mine" index={1} />
+        <Stat label="Atrasadas" value={<CountUp value={overdue} />} icon={AlarmClock} tone="danger" href="/tarefas?atalho=overdue" index={2} dangerWhen={overdue > 0} />
+        <Stat label="Concluídas" value={<CountUp value={done} />} icon={CheckCircle2} tone="success" href="/tarefas?atalho=done" index={3} />
+        <Stat label="Metas em andamento" value={<CountUp value={counters.goalsInProgress} />} icon={Target} index={4} />
+        <Stat label="Hábitos do dia" value={<><CountUp value={habitsDone} />/<CountUp value={counters.activeHabits} /></>} icon={Repeat} index={5} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-        <Card>
+        <Card className="cascade card-lift" style={{ animationDelay: "330ms" }}>
           <CardHeader className="flex-row items-center justify-between space-y-0">
             <CardTitle className="flex items-center gap-2"><Flame className="h-4 w-4 text-primary" /> Prioridades de hoje</CardTitle>
             <Link href="/tarefas?atalho=mine" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
@@ -128,7 +136,7 @@ export function DashboardView({ name, userId, tasks, activity, counters, radar }
         </Card>
 
         {radar}
-        <Card className={radar ? "lg:col-span-2" : undefined}>
+        <Card className={cn("cascade card-lift", radar ? "lg:col-span-2" : undefined)} style={{ animationDelay: "385ms" }}>
           <CardHeader>
             <CardTitle>Atividades recentes</CardTitle>
           </CardHeader>
