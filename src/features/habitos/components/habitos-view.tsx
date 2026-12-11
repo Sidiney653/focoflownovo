@@ -102,7 +102,7 @@ export function HabitosView({ habits, logsByHabit, today }: Props) {
         <EmptyState icon={Repeat} title="Nenhum hábito ainda" description="Adicione seu primeiro hábito no formulário acima." />
       ) : (
         <div className="grid gap-3 lg:grid-cols-2">
-          {habits.map((habit) => {
+          {habits.map((habit, i) => {
             const dates = new Set(logsByHabit[habit.id] ?? []);
             const streak = currentStreak(dates, new Date(`${today}T12:00:00`));
             const done = doneToday.get(habit.id) ?? false;
@@ -112,7 +112,7 @@ export function HabitosView({ habits, logsByHabit, today }: Props) {
               return toISODate(d);
             });
             return (
-              <Card key={habit.id} className={cn(done && "border-primary/40")}>
+              <Card key={habit.id} className={cn("cascade card-lift", done && "border-primary/40")} style={{ animationDelay: `${Math.min(i, 10) * 55}ms` }}>
                 <CardContent className="flex flex-col gap-3 p-4">
                   <div className="flex items-start gap-3">
                     <Checkbox
@@ -134,7 +134,7 @@ export function HabitosView({ habits, logsByHabit, today }: Props) {
                     </Button>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant={streak > 0 ? "default" : "secondary"} className="gap-1">
+                    <Badge variant={streak > 0 ? "default" : "secondary"} className={cn("gap-1", streak > 0 && "animate-pop")}>
                       <Flame className="h-3.5 w-3.5" /> {streak} {streak === 1 ? "dia seguido" : "dias seguidos"}
                     </Badge>
                     <span className="text-xs text-muted-foreground">
