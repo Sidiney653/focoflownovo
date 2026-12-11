@@ -13,9 +13,10 @@ import { resendSignupCodeAction, verifySignupCodeAction } from "../actions";
 import { otpSchema, type OtpInput } from "../schemas";
 
 /**
- * Confirmação da conta com o código de 6 dígitos enviado por e-mail.
+ * Confirmação da conta com o código enviado por e-mail.
  * O Supabase envia o código quando o template "Confirm signup" usa {{ .Token }};
- * se o e-mail trouxer só um link, clicar no link também confirma a conta.
+ * o código pode ter 6 ou 8 dígitos — o campo aceita os dois tamanhos.
+ * Se o e-mail trouxer só um link, clicar no link também confirma a conta.
  */
 export function VerifyCodeForm({ email, onBack }: { email: string; onBack?: () => void }) {
   const router = useRouter();
@@ -52,7 +53,7 @@ export function VerifyCodeForm({ email, onBack }: { email: string; onBack?: () =
         <MailCheck className="mx-auto h-10 w-10 text-primary" />
         <p className="mt-4 font-semibold">Confirme seu e-mail</p>
         <p className="mt-1 text-sm text-muted-foreground">
-          Enviamos um código de 6 dígitos para <strong className="text-foreground">{email}</strong>.
+          Enviamos um código para <strong className="text-foreground">{email}</strong>.
           Digite o código abaixo para confirmar que a conta é sua e entrar no painel.
         </p>
         <p className="mt-2 text-xs text-muted-foreground">
@@ -61,12 +62,12 @@ export function VerifyCodeForm({ email, onBack }: { email: string; onBack?: () =
         </p>
       </div>
       <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
-        <FormField label="Código de 6 dígitos" htmlFor="code" error={errors.code?.message}>
+        <FormField label="Código enviado por e-mail" htmlFor="code" error={errors.code?.message}>
           <Input
             id="code"
             inputMode="numeric"
             autoComplete="one-time-code"
-            maxLength={6}
+            maxLength={8}
             placeholder="000000"
             className="text-center text-lg tracking-[0.5em]"
             aria-invalid={!!errors.code}
