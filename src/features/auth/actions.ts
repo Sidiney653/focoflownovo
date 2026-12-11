@@ -54,14 +54,15 @@ export async function signUpAction(input: RegisterInput): Promise<ActionResult<{
 }
 
 /**
- * Confirma a conta com o código de 6 dígitos enviado por e-mail (OTP do Supabase, tipo "signup").
+ * Confirma a conta com o código enviado por e-mail (OTP do Supabase, tipo "signup").
+ * O código pode ter 6 ou 8 dígitos conforme o projeto Supabase; o formulário aceita os dois.
  * Para o código chegar no e-mail, o template "Confirm signup" do projeto Supabase precisa
  * usar a variável {{ .Token }} no corpo do e-mail; com o template padrão (só link), o e-mail
  * traz um link, que também confirma a conta via /auth/callback.
  */
 export async function verifySignupCodeAction(input: OtpInput): Promise<ActionResult<{ redirectTo: string }>> {
   const parsed = otpSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Informe o código de 6 dígitos." };
+  if (!parsed.success) return { ok: false, error: "Informe o código enviado por e-mail." };
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.verifyOtp({
