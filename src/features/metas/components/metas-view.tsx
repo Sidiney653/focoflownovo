@@ -13,6 +13,7 @@ import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { CountUp } from "@/components/shared/count-up";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { goalProgress, type Goal, type GoalCategory, type GoalStatus } from "@/services/goals.service";
@@ -183,10 +184,10 @@ export function MetasView({ goals: initial }: { goals: Goal[] }) {
         <EmptyState icon={Target} title="Nenhuma meta ainda" description="Adicione sua primeira meta no formulário acima." />
       ) : (
         <div className="grid gap-3 lg:grid-cols-2">
-          {initial.map((goal) => {
+          {initial.map((goal, i) => {
             const progress = goalProgress(goal);
             return (
-              <Card key={goal.id}>
+              <Card key={goal.id} className="cascade card-lift" style={{ animationDelay: `${Math.min(i, 10) * 55}ms` }}>
                 <CardContent className="flex flex-col gap-3 p-4">
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="font-semibold leading-snug">{goal.title}</h3>
@@ -209,7 +210,7 @@ export function MetasView({ goals: initial }: { goals: Goal[] }) {
                     <div className="space-y-1.5">
                       <div className="flex justify-between text-sm">
                         <span>{goal.currentValue} de {goal.targetValue}{goal.unit ? ` ${goal.unit}` : ""}</span>
-                        <span className="font-semibold">{progress}%</span>
+                        <span className="font-semibold"><CountUp value={progress} />%</span>
                       </div>
                       <Progress value={progress} />
                     </div>
