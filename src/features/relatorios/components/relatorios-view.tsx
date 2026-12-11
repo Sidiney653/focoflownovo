@@ -7,6 +7,7 @@ import {
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CountUp } from "@/components/shared/count-up";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { summarizeFinance, type Client, type Debt, type FinanceEntry } from "@/services/finance.service";
@@ -83,10 +84,10 @@ export function RelatoriosView({ entries, clients, debts }: Props) {
       />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="p-4"><p className="text-sm text-muted-foreground">Entradas</p><p className="mt-1 text-2xl font-bold text-success">{brl(summary.totalEntradas)}</p></Card>
-        <Card className="p-4"><p className="text-sm text-muted-foreground">Saídas</p><p className="mt-1 text-2xl font-bold text-destructive">{brl(summary.totalSaidas)}</p></Card>
-        <Card className="p-4"><p className="text-sm text-muted-foreground">Saldo</p><p className="mt-1 text-2xl font-bold">{brl(summary.saldo)}</p></Card>
-        <Card className="p-4"><p className="text-sm text-muted-foreground">Dívidas pendentes</p><p className="mt-1 text-2xl font-bold">{brl(summary.totalDebtsPendente)}</p></Card>
+        <Card className="cascade card-lift stat-lift p-4" style={{ animationDelay: "0ms" }}><p className="text-sm text-muted-foreground">Entradas</p><p className="mt-1 text-2xl font-bold text-success"><CountUp value={summary.totalEntradas} format={brl} /></p></Card>
+        <Card className="cascade card-lift stat-lift p-4" style={{ animationDelay: "55ms" }}><p className="text-sm text-muted-foreground">Saídas</p><p className="mt-1 text-2xl font-bold text-destructive"><CountUp value={summary.totalSaidas} format={brl} /></p></Card>
+        <Card className="cascade card-lift stat-lift p-4" style={{ animationDelay: "110ms" }}><p className="text-sm text-muted-foreground">Saldo</p><p className="mt-1 text-2xl font-bold"><CountUp value={summary.saldo} format={brl} /></p></Card>
+        <Card className="cascade card-lift stat-lift p-4" style={{ animationDelay: "165ms" }}><p className="text-sm text-muted-foreground">Dívidas pendentes</p><p className="mt-1 text-2xl font-bold"><CountUp value={summary.totalDebtsPendente} format={brl} /></p></Card>
       </div>
 
       {!hasData ? (
@@ -98,7 +99,7 @@ export function RelatoriosView({ entries, clients, debts }: Props) {
       ) : (
         <>
           <div className="grid gap-5 lg:grid-cols-2">
-            <Card>
+            <Card className="cascade card-lift" style={{ animationDelay: "220ms" }}>
               <CardHeader><CardTitle className="flex items-center gap-2"><PieIcon className="h-4 w-4 text-primary" /> Gastos por categoria (pizza)</CardTitle></CardHeader>
               <CardContent>
                 {byCategory.length === 0 ? (
@@ -119,7 +120,7 @@ export function RelatoriosView({ entries, clients, debts }: Props) {
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className="cascade card-lift" style={{ animationDelay: "275ms" }}>
               <CardHeader><CardTitle>Entradas vs saídas por mês (colunas)</CardTitle></CardHeader>
               <CardContent>
                 {byMonth.length === 0 ? (
@@ -143,7 +144,7 @@ export function RelatoriosView({ entries, clients, debts }: Props) {
             </Card>
           </div>
 
-          <Card>
+          <Card className="cascade card-lift" style={{ animationDelay: "330ms" }}>
             <CardHeader><CardTitle>Evolução do saldo (linha)</CardTitle></CardHeader>
             <CardContent>
               {byMonth.length === 0 ? (
@@ -167,7 +168,7 @@ export function RelatoriosView({ entries, clients, debts }: Props) {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="cascade card-lift" style={{ animationDelay: "385ms" }}>
             <CardHeader><CardTitle>Resumo</CardTitle></CardHeader>
             <CardContent className="space-y-1.5 text-sm">
               <p>Maior categoria de gasto: <b>{topCategory ? `${topCategory.name} (${brl(topCategory.value)})` : "—"}</b></p>
