@@ -48,14 +48,15 @@ interface StatProps {
 }
 
 function Stat({ label, value, icon: Icon, href, tone = "default", hint, index = 0, dangerWhen }: StatProps) {
+  const accent = index % 6;
   const body = (
     <Card
-      className={cn("cascade card-lift stat-lift h-full p-4 transition-colors", href && "hover:border-primary/40")}
+      className={cn("cascade card-lift stat-lift h-full p-4 transition-colors", `stat-accent-${accent}`, href && "hover:border-primary/40")}
       style={{ animationDelay: `${Math.min(index, 10) * 55}ms` }}
     >
       <div className="flex items-center justify-between">
         <span className="text-sm text-muted-foreground">{label}</span>
-        <Icon className={cn("h-4 w-4", tone === "danger" ? "text-destructive" : tone === "success" ? "text-success" : "text-primary")} />
+        <Icon className={cn("h-4 w-4", tone === "danger" ? "text-destructive" : tone === "success" ? "text-success" : `stat-icon-${accent}`)} />
       </div>
       <p className={cn("mt-2 text-3xl font-bold tabular-nums", tone === "danger" && dangerWhen && "text-destructive")}>{value}</p>
       {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
@@ -91,11 +92,35 @@ export function DashboardView({ name, userId, tasks, activity, counters, radar }
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-          {greeting(now.getHours())}, {firstName(name)}
-        </h1>
-        <p className="mt-1 text-sm capitalize text-muted-foreground">{format(now, "EEEE, d 'de' MMMM 'de' yyyy", { locale: ptBR })}</p>
+      {/* Banner ilustrado igual ao da prévia: gradiente vibrante, raio
+          flutuando e brilho varrendo. */}
+      <header className="hero-banner cascade rounded-2xl p-5 text-white shadow-[0_18px_44px_rgb(240_81_46/0.35)] sm:p-6">
+        <svg viewBox="0 0 200 120" aria-hidden="true" className="pointer-events-none absolute -right-4 -top-2 h-32 w-52 opacity-90 sm:right-6">
+          <circle cx="150" cy="26" r="16" fill="rgb(255 255 255 / 0.16)" />
+          <circle cx="178" cy="66" r="9" fill="rgb(255 255 255 / 0.2)" />
+          <circle cx="112" cy="86" r="6" fill="rgb(255 255 255 / 0.22)" />
+          <path d="M20 96 C 60 96, 70 44, 112 44 S 168 78, 192 30" fill="none" stroke="rgb(255 255 255 / 0.75)" strokeWidth="2.4" strokeDasharray="1 7" strokeLinecap="round" />
+          <circle cx="20" cy="96" r="4.5" fill="#fff" />
+          <circle cx="112" cy="44" r="4.5" fill="#fff" />
+          <circle cx="192" cy="30" r="4.5" fill="#fff" />
+        </svg>
+        <div className="relative flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight drop-shadow-sm sm:text-3xl">
+              {greeting(now.getHours())}, {firstName(name)}
+            </h1>
+            <p className="mt-1 text-sm capitalize text-white/85">{format(now, "EEEE, d 'de' MMMM 'de' yyyy", { locale: ptBR })}</p>
+            <p className="mt-3 max-w-md text-sm font-medium text-white/90">
+              {dueToday > 0
+                ? `Você tem ${dueToday} ${dueToday === 1 ? "tarefa" : "tarefas"} para hoje. Bora focar e vender.`
+                : "Nenhuma tarefa vencendo hoje. Dia livre para testar criativo e oferta nova."}
+            </p>
+          </div>
+          <svg viewBox="0 0 32 32" aria-hidden="true" className="hero-float h-14 w-14 shrink-0 drop-shadow-[0_10px_24px_rgb(0_0_0/0.35)] sm:h-16 sm:w-16">
+            <rect width="32" height="32" rx="9" fill="rgb(255 255 255 / 0.18)" />
+            <path d="M18.6 4 8.8 18.2h6.1L13.4 28 23.2 13.8h-6.1z" fill="#fff" />
+          </svg>
+        </div>
       </header>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
