@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDownCircle, ArrowUpCircle, Plus, Trash2, Users, Wallet } from "lucide-react";
 import { toast } from "sonner";
@@ -43,6 +43,8 @@ export function FinancasView({ entries: initialEntries, clients: initialClients,
   const [, startTransition] = useTransition();
   const [entries, setEntries] = useState(initialEntries);
   const [clients, setClients] = useState(initialClients);
+  useEffect(() => setEntries(initialEntries), [initialEntries]);
+  useEffect(() => setClients(initialClients), [initialClients]);
 
   // Formulário de lançamento
   const [type, setType] = useState<"entrada" | "saida">("entrada");
