@@ -1,0 +1,287 @@
+-- =====================================================================
+-- FOCOFLOW · SQL PARA RODAR AGORA (um arquivo só, uma vez)
+-- =====================================================================
+-- Como rodar (2 minutos):
+--   1. Abre o Supabase do projeto "focoflow" (supabase.com/dashboard)
+--   2. Menu da esquerda: SQL Editor -> New query
+--   3. Cola TODO este arquivo e clica em Run
+--   4. Pronto. Pode rodar de novo sem problema (não duplica nada).
+--
+-- O que ele cria/ajusta:
+--   · Mapa de Funil salva na nuvem (tabela funnel_maps)
+--   · Ofertas Prontas salva na nuvem (tabela ready_offers)
+--   · Radar só com low ticket + resposta direta no Facebook Ads
+--     (remove fontes de Google/YouTube/WhatsApp e notícias fora do tema)
+--   · Memória e sessões do Modo Foco na nuvem + tema salvo no perfil
+-- Depois de rodar, o que estiver salvo só no celular/notebook sobe
+-- sozinho para a nuvem ao abrir cada aba. Nada se perde.
+-- =====================================================================
+
+
+-- ---------------------------------------------------------------------
+-- supabase/migrations/20261008000015_mapa_de_funil.sql
+-- ---------------------------------------------------------------------
+-- =====================================================================
+-- FocoFlow · 0015 · Mapa de Funil
+-- Mapas mentais visuais do funil low ticket (anúncio → página de
+-- vendas → oferta principal → order bumps → upsell/downsell → obrigado).
+-- Cada mapa guarda nós e ligações em JSON (data), vinculado ao
+-- workspace e com RLS como as demais tabelas: a fonte da verdade é o
+-- Supabase, então os mapas sincronizam entre celular e notebook.
+-- =====================================================================
+
+create table if not exists public.funnel_maps (
+  id            uuid primary key default gen_random_uuid(),
+  workspace_id  uuid not null references public.workspaces (id) on delete cascade,
+  created_by    uuid references public.profiles (id) on delete set null,
+  name          text not null check (char_length(trim(name)) between 1 and 120),
+  data          jsonb not null default '{"nodes":[],"edges":[]}'::jsonb,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+
+drop trigger if exists funnel_maps_updated_at on public.funnel_maps;
+create trigger funnel_maps_updated_at before update on public.funnel_maps
+  for each row execute function public.set_updated_at();
+
+create index if not exists funnel_maps_workspace_idx
+  on public.funnel_maps (workspace_id, updated_at desc);
+
+alter table public.funnel_maps enable row level security;
+
+drop policy if exists "funnel_maps: membros veem" on public.funnel_maps;
+create policy "funnel_maps: membros veem" on public.funnel_maps
+  for select to authenticated using (public.is_workspace_member(workspace_id));
+
+drop policy if exists "funnel_maps: membros criam" on public.funnel_maps;
+create policy "funnel_maps: membros criam" on public.funnel_maps
+  for insert to authenticated with check (public.is_workspace_member(workspace_id));
+
+drop policy if exists "funnel_maps: membros editam" on public.funnel_maps;
+create policy "funnel_maps: membros editam" on public.funnel_maps
+  for update to authenticated
+  using (public.is_workspace_member(workspace_id))
+  with check (public.is_workspace_member(workspace_id));
+
+drop policy if exists "funnel_maps: membros excluem" on public.funnel_maps;
+create policy "funnel_maps: membros excluem" on public.funnel_maps
+  for delete to authenticated using (public.is_workspace_member(workspace_id));
+
+-- ---------------------------------------------------------------------
+-- supabase/migrations/20261008000016_ofertas_prontas.sql
+-- ---------------------------------------------------------------------
+-- =====================================================================
+-- FocoFlow · 0016 · Ofertas Prontas
+-- Ofertas já modeladas (página construída, copies e criativos prontos)
+-- aguardando a revisão do Sidiney na aba "Ofertas Prontas".
+-- Fluxo: aguardando -> aprovada (libera subir campanha em rascunho,
+-- quem publica é ele) ou descartada. RLS por workspace, como as
+-- demais tabelas: sincroniza entre celular e notebook.
+-- =====================================================================
+
+create table if not exists public.ready_offers (
+  id                 uuid primary key default gen_random_uuid(),
+  workspace_id       uuid not null references public.workspaces (id) on delete cascade,
+  created_by         uuid references public.profiles (id) on delete set null,
+  name               text not null check (char_length(trim(name)) between 1 and 160),
+  sales_page_url     text not null default '' check (char_length(sales_page_url) <= 2000),
+  page_copy          text not null default '',
+  creative_copies    text not null default '',
+  -- Criativos: lista JSON de { "label": "Criativo 1", "url": "https://..." }
+  creatives          jsonb not null default '[]'::jsonb,
+  original_offer_url text not null default '' check (char_length(original_offer_url) <= 2000),
+  notes              text not null default '',
+  status             text not null default 'aguardando'
+                       check (status in ('aguardando', 'aprovada', 'descartada')),
+  approved_at        timestamptz,
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now()
+);
+
+drop trigger if exists ready_offers_updated_at on public.ready_offers;
+create trigger ready_offers_updated_at before update on public.ready_offers
+  for each row execute function public.set_updated_at();
+
+create index if not exists ready_offers_workspace_idx
+  on public.ready_offers (workspace_id, created_at desc);
+
+alter table public.ready_offers enable row level security;
+
+drop policy if exists "ready_offers: membros veem" on public.ready_offers;
+create policy "ready_offers: membros veem" on public.ready_offers
+  for select to authenticated using (public.is_workspace_member(workspace_id));
+
+drop policy if exists "ready_offers: membros criam" on public.ready_offers;
+create policy "ready_offers: membros criam" on public.ready_offers
+  for insert to authenticated with check (public.is_workspace_member(workspace_id));
+
+drop policy if exists "ready_offers: membros editam" on public.ready_offers;
+create policy "ready_offers: membros editam" on public.ready_offers
+  for update to authenticated
+  using (public.is_workspace_member(workspace_id))
+  with check (public.is_workspace_member(workspace_id));
+
+drop policy if exists "ready_offers: membros excluem" on public.ready_offers;
+create policy "ready_offers: membros excluem" on public.ready_offers
+  for delete to authenticated using (public.is_workspace_member(workspace_id));
+
+-- ---------------------------------------------------------------------
+-- supabase/migrations/20261008000017_radar_escopo_meta.sql
+-- ---------------------------------------------------------------------
+-- =====================================================================
+-- FocoFlow · 0017 · Radar: só low ticket + resposta direta no Facebook Ads
+-- Pedido do Sidiney (2026-12-12): notícias todo dia SOMENTE de low
+-- ticket + resposta direta no Facebook Ads (Meta) — criativos,
+-- conjuntos de anúncios, públicos, Advantage+ e novidades oficiais da
+-- Meta. Nada de Google, YouTube, WhatsApp ou outro assunto.
+-- Fontes abaixo foram conferidas em 2026-12-12 (feed respondendo com
+-- itens recentes). Saem: agregador Google News, blogs oficiais do
+-- Google/YouTube, Search Engine Land (feed bloqueado) e DigitalMarketer
+-- (feed parado desde 2024). A trava de escopo no código
+-- (src/lib/radar/topics.ts) também barra item fora do tema na coleta.
+-- =====================================================================
+
+-- Remove fontes fora do escopo (os itens delas saem junto, cascade).
+delete from public.radar_sources
+where url ilike '%news.google.com%'
+   or url ilike '%blog.google%'
+   or url ilike '%googleblog.com%'
+   or url ilike '%blog.youtube%'
+   or url ilike '%searchengineland.com%'
+   or url ilike '%digitalmarketer.com%';
+
+-- Conjunto final de fontes (insere as novas, atualiza palavras-chave).
+create or replace function public.seed_radar_sources(_workspace uuid)
+returns void
+language sql security definer set search_path = public
+as $$
+  insert into public.radar_sources (workspace_id, name, url, keywords) values
+    (_workspace, 'Meta Newsroom (oficial)', 'https://about.fb.com/news/feed/',
+      array['ads', 'advertis', 'business', 'marketing', 'advantage', 'creative', 'audience', 'instagram', 'facebook']),
+    (_workspace, 'Meta for Developers (oficial)', 'https://developers.facebook.com/blog/feed/',
+      array['marketing api', 'ads', 'advertis', 'conversions api', 'pixel', 'advantage', 'business']),
+    (_workspace, 'Jon Loomer (especialista em Meta Ads)', 'https://www.jonloomer.com/feed/', '{}'),
+    (_workspace, 'Social Media Today', 'https://www.socialmediatoday.com/feeds/news/',
+      array['meta', 'facebook', 'instagram', 'advantage']),
+    (_workspace, 'PPC Land', 'https://ppc.land/rss/',
+      array['meta', 'facebook', 'instagram', 'advantage']),
+    (_workspace, 'Social Media Examiner', 'https://www.socialmediaexaminer.com/feed/',
+      array['facebook', 'instagram', 'meta', 'advantage']),
+    (_workspace, 'Marketing Dive', 'https://www.marketingdive.com/feeds/news/',
+      array['meta', 'facebook', 'instagram']),
+    (_workspace, 'Adweek', 'https://www.adweek.com/feed/',
+      array['meta', 'facebook', 'instagram', 'advantage']),
+    (_workspace, 'Neil Patel Brasil', 'https://neilpatel.com/br/feed/',
+      array['facebook', 'instagram', 'meta', 'anúncios', 'funil', 'copy', 'conversão', 'low ticket']),
+    (_workspace, 'Copyblogger (copy e resposta direta)', 'https://copyblogger.com/feed/',
+      array['copy', 'landing page', 'conversion', 'offer', 'funnel', 'lead', 'facebook']),
+    (_workspace, 'Unbounce (páginas e conversão)', 'https://unbounce.com/feed/',
+      array['landing page', 'conversion', 'facebook', 'meta', 'offer', 'funnel'])
+  on conflict (workspace_id, url) do update
+    set name = excluded.name, keywords = excluded.keywords, enabled = true;
+  insert into public.radar_refresh (workspace_id) values (_workspace) on conflict do nothing;
+$$;
+
+-- Seeds antigos de WhatsApp/low ticket via Google News: desligados.
+create or replace function public.seed_radar_sources_whatsapp_direct(_workspace uuid)
+returns void language sql security definer set search_path = public
+as $$ select; $$;
+
+create or replace function public.seed_radar_sources_lowticket(_workspace uuid)
+returns void language sql security definer set search_path = public
+as $$ select; $$;
+
+revoke execute on function public.seed_radar_sources(uuid) from public, anon, authenticated;
+revoke execute on function public.seed_radar_sources_whatsapp_direct(uuid) from public, anon, authenticated;
+revoke execute on function public.seed_radar_sources_lowticket(uuid) from public, anon, authenticated;
+
+select public.seed_radar_sources(id) from public.workspaces;
+
+-- Limpa notícias antigas fora do escopo e as marcas de plataforma antigas.
+delete from public.radar_items
+where (platforms && array['google', 'youtube', 'whatsapp'] and not ('meta' = any (platforms)))
+   or ((title || ' ' || coalesce(summary, '')) ~* '(google ads|youtube|whatsapp|performance max)'
+       and (title || ' ' || coalesce(summary, '')) !~* '(meta ads|facebook ads|instagram ads|advantage\+)');
+
+update public.radar_items
+  set platforms = array_remove(array_remove(array_remove(platforms, 'google'), 'youtube'), 'whatsapp')
+  where platforms && array['google', 'youtube', 'whatsapp'];
+
+-- ---------------------------------------------------------------------
+-- supabase/migrations/20261008000018_memoria_foco_tema.sql
+-- ---------------------------------------------------------------------
+-- =====================================================================
+-- FocoFlow · 0018 · Tudo no Supabase: Memória, Modo Foco e tema
+-- Auditoria 2026-12-12: Memória e a contagem de sessões do Modo Foco
+-- viviam só no navegador (localStorage) e o tema também. Agora tudo
+-- grava no Supabase e sincroniza celular/notebook. O app sobe sozinho
+-- o que estiver salvo no aparelho quando estas tabelas aparecerem.
+-- =====================================================================
+
+-- Memória: itens guardados pelo usuário, por workspace.
+create table if not exists public.memory_items (
+  id           uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  created_by   uuid references public.profiles (id) on delete set null,
+  text         text not null check (char_length(trim(text)) between 1 and 10000),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+
+drop trigger if exists memory_items_updated_at on public.memory_items;
+create trigger memory_items_updated_at before update on public.memory_items
+  for each row execute function public.set_updated_at();
+
+create index if not exists memory_items_workspace_idx
+  on public.memory_items (workspace_id, created_at desc);
+
+alter table public.memory_items enable row level security;
+
+drop policy if exists "memory_items: membros veem" on public.memory_items;
+create policy "memory_items: membros veem" on public.memory_items
+  for select to authenticated using (public.is_workspace_member(workspace_id));
+
+drop policy if exists "memory_items: membros criam" on public.memory_items;
+create policy "memory_items: membros criam" on public.memory_items
+  for insert to authenticated with check (public.is_workspace_member(workspace_id));
+
+drop policy if exists "memory_items: membros editam" on public.memory_items;
+create policy "memory_items: membros editam" on public.memory_items
+  for update to authenticated
+  using (public.is_workspace_member(workspace_id))
+  with check (public.is_workspace_member(workspace_id));
+
+drop policy if exists "memory_items: membros excluem" on public.memory_items;
+create policy "memory_items: membros excluem" on public.memory_items
+  for delete to authenticated using (public.is_workspace_member(workspace_id));
+
+-- Modo Foco: uma linha por sessão concluída (minutes = 0 nas sessões
+-- antigas migradas da contagem que vivia no aparelho).
+create table if not exists public.focus_sessions (
+  id           uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  user_id      uuid references public.profiles (id) on delete set null,
+  minutes      integer not null default 0 check (minutes >= 0 and minutes <= 1440),
+  completed_at timestamptz not null default now()
+);
+
+create index if not exists focus_sessions_workspace_idx
+  on public.focus_sessions (workspace_id, completed_at desc);
+
+alter table public.focus_sessions enable row level security;
+
+drop policy if exists "focus_sessions: membros veem" on public.focus_sessions;
+create policy "focus_sessions: membros veem" on public.focus_sessions
+  for select to authenticated using (public.is_workspace_member(workspace_id));
+
+drop policy if exists "focus_sessions: membros criam" on public.focus_sessions;
+create policy "focus_sessions: membros criam" on public.focus_sessions
+  for insert to authenticated with check (public.is_workspace_member(workspace_id));
+
+drop policy if exists "focus_sessions: membros excluem" on public.focus_sessions;
+create policy "focus_sessions: membros excluem" on public.focus_sessions
+  for delete to authenticated using (public.is_workspace_member(workspace_id));
+
+-- Tema (claro/escuro) salvo no perfil, igual em todos os aparelhos.
+alter table public.profiles
+  add column if not exists theme text check (theme is null or theme in ('dark', 'light'));
