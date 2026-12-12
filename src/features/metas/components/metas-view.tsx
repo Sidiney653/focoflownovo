@@ -61,13 +61,16 @@ export function MetasView({ goals: initial }: { goals: Goal[] }) {
     startTransition(() => router.refresh());
   }
 
+  function focusForm() { const el=document.getElementById("goal-title"); el?.scrollIntoView({behavior:"smooth",block:"center"}); window.setTimeout(()=>el?.focus(),350); }
   function openNew() {
+    focusForm();
     setEditing(null);
     setTitle(""); setDescription(""); setTargetValue(""); setUnit(""); setDueDate("");
     setCategory("personal"); setStatus("in_progress");
   }
 
   function openEdit(goal: Goal) {
+    focusForm();
     setEditing(goal);
     setTitle(goal.title);
     setDescription(goal.description ?? "");
