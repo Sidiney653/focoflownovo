@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, CreditCard, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -32,6 +32,8 @@ export function DividasView({ debts: initial }: { debts: Debt[] }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [debts, setDebts] = useState(initial);
+  useEffect(() => setDebts(initial), [initial]);
+  const formRef = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<Debt | null>(null);
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
@@ -55,6 +57,7 @@ export function DividasView({ debts: initial }: { debts: Debt[] }) {
     setDueDate(d.dueDate);
     setRecurrence(d.recurrence);
     setCategory(d.category);
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function clearForm() {
@@ -112,7 +115,7 @@ export function DividasView({ debts: initial }: { debts: Debt[] }) {
         <Card className="p-4"><p className="text-sm text-muted-foreground">Vencidas (pendentes)</p><p className={cn("mt-1 text-2xl font-bold", overdue > 0 && "text-destructive")}>{overdue}</p></Card>
       </div>
 
-      <Card className="p-5">
+      <Card className="p-5" ref={formRef}>
         <h2 className="font-semibold">{editing ? "Editar dívida" : "Nova dívida"}</h2>
         <div className="mt-3 space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
