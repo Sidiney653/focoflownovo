@@ -35,8 +35,10 @@ export function NavLinks({ mode, onNavigate }: NavLinksProps) {
             aria-current={active ? "page" : undefined}
             className={cn(
               base,
-              active ? "bg-primary/10 text-foreground" : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+              "nav-anim",
+              active ? "bg-primary/15 text-foreground shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.28)]" : "text-muted-foreground hover:bg-secondary hover:text-foreground",
             )}
+            data-active={active ? "true" : undefined}
           >
             {active && <span aria-hidden className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-primary" />}
             <Icon className={cn("h-[18px] w-[18px] shrink-0", active && "text-primary")} />
