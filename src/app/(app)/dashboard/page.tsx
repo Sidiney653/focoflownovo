@@ -19,7 +19,7 @@ export default async function DashboardPage() {
     listTasks(supabase, ctx.workspace.id),
     listRecentActivity(supabase, ctx.workspace.id, 10),
     getPersonalCounters(supabase, ctx.workspace.id, ctx.userId),
-    // Notícias de anúncios (Meta, Google, YouTube) dos últimos 2 dias (o card mostra as últimas 24h no fuso do navegador)
+    // Notícias de Meta Ads/low ticket/resposta direta dos últimos 2 dias (o card mostra as últimas 24h no fuso do navegador)
     getRadarData(supabase, ctx.workspace.id, ctx.userId, 2).catch(() => ({ items: [], sources: [], lastRunAt: null })),
   ]);
 
