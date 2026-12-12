@@ -10,7 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyState } from "@/components/shared/empty-state";
-import { pickHighlights, PLATFORM_KEYS, RADAR_PLATFORMS, RADAR_TOPICS, TOPIC_KEYS, type RadarPlatform, type RadarTopic } from "@/lib/radar/topics";
+import { isRadarOnScope, pickHighlights, RADAR_PLATFORMS, RADAR_TOPICS, TOPIC_KEYS, type RadarPlatform, type RadarTopic } from "@/lib/radar/topics";
 import { cn } from "@/lib/utils";
 import type { RadarItem, RadarSource } from "@/services/radar.service";
 import { timeAgo, toDateKey } from "@/utils/date";
@@ -27,9 +27,6 @@ type Period = "today" | "7d" | "30d";
 /** Cores das marcas para identificar a plataforma de relance */
 export const PLATFORM_STYLE: Record<RadarPlatform, string> = {
   meta: "bg-[#0866FF]/15 text-[#5b9bff]",
-  google: "bg-[#34A853]/15 text-[#5cc77a]",
-  youtube: "bg-[#FF0000]/15 text-[#ff6b6b]",
-  whatsapp: "bg-[#25D366]/15 text-[#4ade80]",
 };
 
 export function PlatformBadges({ platforms, className }: { platforms: string[]; className?: string }) {
@@ -63,7 +60,6 @@ export function RadarView({ items: initial, sources, lastRunAt, isAdmin, configu
   const [items, setItems] = useState(initial);
   const [period, setPeriod] = useState<Period>("7d");
   const [topic, setTopic] = useState<RadarTopic | "">("");
-  const [platform, setPlatform] = useState<RadarPlatform | "">("");
   const [source, setSource] = useState("");
   const [q, setQ] = useState("");
   const [onlyUnread, setOnlyUnread] = useState(false);
@@ -72,7 +68,10 @@ export function RadarView({ items: initial, sources, lastRunAt, isAdmin, configu
   const [refreshing, setRefreshing] = useState(false);
   const [, startTransition] = useTransition();
   const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => setItems(initial), [initial]);
+  useEffect(
+    () => setItems(initial.filter((i) => isRadarOnScope(`${i.title} ${i.summary ?? ""}`))),
+    [initial],
+  );
   useEffect(() => setNow(new Date()), [initial]);
 
   const sourceName = useMemo(() => new Map(sources.map((s) => [s.id, s.name])), [sources]);
@@ -106,7 +105,6 @@ export function RadarView({ items: initial, sources, lastRunAt, isAdmin, configu
     const key = toDateKey(new Date(i.published_at));
     if (key < from) return false;
     if (topic && !i.topics.includes(topic)) return false;
-    if (platform && !i.platforms.includes(platform)) return false;
     if (source && i.source_id !== source) return false;
     if (onlyUnread && i.read) return false;
     if (onlySaved && !i.saved) return false;
@@ -138,7 +136,7 @@ export function RadarView({ items: initial, sources, lastRunAt, isAdmin, configu
         <div>
           <h1 className="text-2xl font-bold tracking-tight sm:text-[1.7rem]">Radar de Anúncios</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Em português (notícias em inglês são traduzidas automaticamente). Novidades e alertas de anúncios online (Meta, Google, YouTube e WhatsApp), de resposta direta, do mercado low ticket e de campanhas de WhatsApp, de fontes oficiais e especializadas. A coleta roda ao abrir a aba e a cada 15 minutos com ela aberta.
+            Só o que importa para você: <strong>low ticket + resposta direta no Facebook Ads (Meta)</strong> — criativos, conjuntos de anúncios, públicos, Advantage+ e novidades oficiais da Meta. Nada de Google, YouTube ou outro assunto. Em português (notícias em inglês são traduzidas automaticamente), sempre com fonte, data e link. A coleta roda ao abrir a aba, a cada 15 minutos com ela aberta e uma vez por dia pelo servidor.
             {lastRunAt && <> · Atualizado {timeAgo(lastRunAt)}</>}
           </p>
         </div>
@@ -166,10 +164,11 @@ export function RadarView({ items: initial, sources, lastRunAt, isAdmin, configu
           <span className="text-sm text-muted-foreground">{last24h.length} notícia(s){alerts.length > 0 && <> · <b className="text-destructive">{alerts.length} alerta(s)</b></>}</span>
         </div>
         <div className="mt-3 flex flex-wrap gap-1.5">
-          {PLATFORM_KEYS.map((p) => {
-            const n = last24h.filter((i) => i.platforms.includes(p)).length;
-            return n ? <span key={p} className={cn("inline-flex items-center rounded-md px-2 py-0.5 text-xs font-bold", PLATFORM_STYLE[p])}>{RADAR_PLATFORMS[p].label}: {n}</span> : null;
-          })}
+          {last24h.length > 0 && (
+            <span className={cn("inline-flex items-center rounded-md px-2 py-0.5 text-xs font-bold", PLATFORM_STYLE.meta)}>
+              Meta Ads · low ticket · resposta direta
+            </span>
+          )}
           {TOPIC_KEYS.map((k) => {
             const n = last24h.filter((i) => i.topics.includes(k)).length;
             return n ? <Badge key={k} variant={TOPIC_VARIANT[k]}>{RADAR_TOPICS[k].label}: {n}</Badge> : null;
@@ -195,15 +194,6 @@ export function RadarView({ items: initial, sources, lastRunAt, isAdmin, configu
 
       {/* Filtros */}
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Plataforma">
-          {(["", ...PLATFORM_KEYS] as (RadarPlatform | "")[]).map((p) => (
-            <button key={p || "all"} onClick={() => setPlatform(p)} aria-pressed={platform === p}
-              className={cn("h-8 rounded-full border px-3 text-sm font-semibold", platform === p ? "border-primary/50 bg-primary/10" : "text-muted-foreground hover:bg-secondary")}>
-              {p ? RADAR_PLATFORMS[p].label : "Todas as plataformas"}
-              <span className="ml-1.5 text-xs opacity-70">{p ? items.filter((i) => i.platforms.includes(p)).length : items.length}</span>
-            </button>
-          ))}
-        </div>
         <div className="flex flex-wrap items-center gap-2">
           {(["today", "7d", "30d"] as Period[]).map((p) => (
             <button key={p} onClick={() => setPeriod(p)} className={cn("h-8 rounded-full border px-3 text-sm font-medium", period === p ? "border-primary/50 bg-primary/10" : "text-muted-foreground hover:bg-secondary")}>
