@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowUpRight, BadgeCheck, Check, Download, ExternalLink, Library, Pencil, Plus,
-  RefreshCw, Search, Trash2, TrendingUp, ArrowLeftRight,
+  ArrowUpRight, BadgeCheck, Check, ClipboardPaste, Download, ExternalLink, Library, Pencil, Plus,
+  RefreshCw, Rocket, Search, Trash2, TrendingUp, ArrowLeftRight, X,
 } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
@@ -21,6 +21,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { cn } from "@/lib/utils";
+import { decodeImportCode, type MuseImportPayload } from "@/lib/offers/import-code";
 import type { Offer } from "@/services/offers.service";
 import {
   createMuseOfferAction, createOfferAction, deleteOfferAction, moveOfferOriginAction,
@@ -76,6 +77,9 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
   // Formulário de nova oferta — só o link da Biblioteca; o resto é puxado automaticamente.
   const [link, setLink] = useState("");
   const [museLink, setMuseLink] = useState("");
+  // Importação de um toque: link que o Muse manda quando o Sidiney aprova uma oferta minerada.
+  const [pendingImport, setPendingImport] = useState<Extract<MuseImportPayload, { tipo: "validada" }> | null>(null);
+  const [importText, setImportText] = useState("");
   const [fetchingIds, setFetchingIds] = useState<Set<string>>(new Set());
   // Edição manual (quando a Biblioteca bloqueia a leitura automática)
   const [manualId, setManualId] = useState<string | null>(null);
@@ -99,6 +103,19 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
   const [videoUrl, setVideoUrl] = useState<Record<string, string>>({});
 
   useEffect(() => setOffers(initial), [initial]);
+
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("importar");
+    if (!code) return;
+    const payload = decodeImportCode(code);
+    window.history.replaceState(null, "", window.location.pathname);
+    if (payload?.tipo === "validada") {
+      setPendingImport(payload);
+      setTab("muse");
+    } else {
+      toast.error("O link de importação não é válido.");
+    }
+  }, []);
 
   const counts = useMemo(() => {
     const minhas = offers.filter((o) => o.origin === "minhas").length;
@@ -125,7 +142,7 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
 
   /** Cria a oferta só com o link e depois roda a verificação automática que puxa o resto. */
   const [adding, setAdding] = useState(false);
-  async function addOfferFromLink(rawUrl: string, origin: "minhas" | "muse") {
+  async function addOfferFromLink(rawUrl: string, origin: "minhas" | "muse", opts?: { approved?: boolean }) {
     if (adding) return;
     let url = rawUrl.trim();
     if (url && !/^https?:\/\//.test(url)) url = `https://${url}`;
@@ -141,6 +158,7 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
     toast.success("Oferta criada. Buscando os dados na Biblioteca...");
     refresh();
     const offerId = res.data.offerId;
+    if (opts?.approved) await toggleOfferApprovedAction(offerId);
     setFetchingIds((p) => new Set(p).add(offerId));
     const pulled = await refreshOfferDataAction(offerId);
     setFetchingIds((p) => {
@@ -260,6 +278,39 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
         description="Ofertas mineradas na Biblioteca de Anúncios, separadas entre as que você cadastrou e as que o Muse garimpou. Tudo salvo no seu workspace e sincronizado entre celular e notebook."
       />
 
+      {pendingImport && (
+        <Card className="cascade border-primary/60 bg-primary/5">
+          <CardContent className="space-y-3 p-4">
+            <p className="flex items-center gap-2 font-semibold">
+              <Rocket className="h-5 w-5 text-primary" /> Oferta aprovada do Muse aguardando
+            </p>
+            <p className="break-all text-sm text-muted-foreground">
+              {pendingImport.nome ? <><strong className="text-foreground">{pendingImport.nome}</strong> · </> : null}
+              {pendingImport.link}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Um toque e ela entra na aba <strong>Do Muse</strong> já aprovada, com nome, preço,
+              página de vendas e anúncios puxados automaticamente da Biblioteca.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                loading={adding}
+                disabled={adding}
+                onClick={async () => {
+                  await addOfferFromLink(pendingImport.link, "muse", { approved: true });
+                  setPendingImport(null);
+                }}
+              >
+                <Check className="h-4 w-4" /> Adicionar em Do Muse
+              </Button>
+              <Button variant="outline" onClick={() => setPendingImport(null)}>
+                <X className="h-4 w-4" /> Ignorar
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Dashboard */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {statCards.map((s, i) => (
@@ -372,6 +423,28 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
             <Button variant="outline" onClick={() => addOfferFromLink(museLink, "muse")} loading={adding} disabled={adding || !museLink.trim()}>
               <Plus className="h-4 w-4" /> Adicionar na aba Do Muse
             </Button>
+            <div className="space-y-1.5 border-t pt-3">
+              <Label htmlFor="muse-importar">Ou cola o link de importação que o Muse mandou no chat</Label>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input id="muse-importar" value={importText} onChange={(e) => setImportText(e.target.value)} placeholder="https://focoflownovo.vercel.app/ofertas-validadas?importar=..." />
+                <Button
+                  variant="outline"
+                  disabled={!importText.trim()}
+                  onClick={() => {
+                    const payload = decodeImportCode(importText);
+                    if (payload?.tipo === "validada") {
+                      setPendingImport(payload);
+                      setImportText("");
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    } else {
+                      toast.error("Código não reconhecido. Cola o link inteiro que o Muse mandou.");
+                    }
+                  }}
+                >
+                  <ClipboardPaste className="h-4 w-4" /> Importar
+                </Button>
+              </div>
+            </div>
           </CardContent>
         </Card>
       )}
