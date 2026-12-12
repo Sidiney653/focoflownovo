@@ -15,6 +15,7 @@ export default async function PrivateLayout({ children }: { children: React.Reac
         name: ctx.profile.full_name || ctx.profile.email,
         email: ctx.profile.email,
         avatarUrl: ctx.profile.avatar_url,
+        theme: ctx.profile.theme ?? null,
       }}
       role={ctx.role}
       workspace={ctx.workspace}
