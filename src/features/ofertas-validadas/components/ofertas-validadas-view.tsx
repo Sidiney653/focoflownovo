@@ -124,8 +124,14 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
   }
 
   /** Cria a oferta só com o link e depois roda a verificação automática que puxa o resto. */
-  async function addOfferFromLink(url: string, origin: "minhas" | "muse") {
-    if (!/^https?:\/\//.test(url.trim())) { toast.error("Informe o link da Biblioteca de Anúncios."); return; }
+  const [adding, setAdding] = useState(false);
+  async function addOfferFromLink(rawUrl: string, origin: "minhas" | "muse") {
+    if (adding) return;
+    let url = rawUrl.trim();
+    if (url && !/^https?:\/\//.test(url)) url = `https://${url}`;
+    if (!/^https?:\/\/.+\..+/.test(url)) { toast.error("Informe o link da Biblioteca de Anúncios."); return; }
+    setAdding(true);
+    try {
     const res = origin === "muse"
       ? await createMuseOfferAction({ link: url.trim() })
       : await createOfferAction({ link: url.trim() });
@@ -145,6 +151,7 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
     if (!pulled.ok) toast.error(pulled.error);
     else toast.success("Dados da oferta puxados da Biblioteca.");
     refresh();
+    } finally { setAdding(false); }
   }
 
   async function addOffer() {
@@ -309,7 +316,7 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
               <Search className="h-4 w-4" /> Abrir busca na Biblioteca
             </Button>
             <Button variant="outline" onClick={saveSearchAsOffer} disabled={!keyword.trim()}>
-              <Plus className="h-4 w-4" /> Salvar como oferta
+              <Plus className="h-4 w-4" /> Cadastrar oferta encontrada
             </Button>
           </div>
           {searchOpened && (
@@ -339,7 +346,7 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
             rodando. Enquanto a verificação roda, o card mostra “buscando dados...”. Se a Biblioteca bloquear a
             leitura, o card mostra o erro e você pode preencher os dados manualmente, sem inventar nada.
           </p>
-          <Button onClick={addOffer} disabled={!/^https?:\/\//.test(link.trim())}>
+          <Button onClick={addOffer} loading={adding} disabled={adding || !link.trim()}>
             <Plus className="h-4 w-4" /> Adicionar oferta e buscar dados
           </Button>
         </CardContent>
@@ -362,7 +369,7 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
               O Muse coloca a oferta do mesmo jeito: só o link, e o sistema puxa nome, preço, página de vendas,
               quantidade de anúncios e desde quando está rodando, sem você digitar nada.
             </p>
-            <Button variant="outline" onClick={() => addOfferFromLink(museLink, "muse")} disabled={!/^https?:\/\//.test(museLink.trim())}>
+            <Button variant="outline" onClick={() => addOfferFromLink(museLink, "muse")} loading={adding} disabled={adding || !museLink.trim()}>
               <Plus className="h-4 w-4" /> Adicionar na aba Do Muse
             </Button>
           </CardContent>
