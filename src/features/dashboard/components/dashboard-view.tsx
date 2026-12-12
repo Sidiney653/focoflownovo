@@ -128,8 +128,8 @@ export function DashboardView({ name, userId, tasks, activity, counters, radar }
         <Stat label="Pendentes" value={<CountUp value={pending} />} icon={Clock3} href="/tarefas?atalho=mine" index={1} />
         <Stat label="Atrasadas" value={<CountUp value={overdue} />} icon={AlarmClock} tone="danger" href="/tarefas?atalho=overdue" index={2} dangerWhen={overdue > 0} />
         <Stat label="Concluídas" value={<CountUp value={done} />} icon={CheckCircle2} tone="success" href="/tarefas?atalho=done" index={3} />
-        <Stat label="Metas em andamento" value={<CountUp value={counters.goalsInProgress} />} icon={Target} index={4} />
-        <Stat label="Hábitos do dia" value={<><CountUp value={habitsDone} />/<CountUp value={counters.activeHabits} /></>} icon={Repeat} index={5} />
+        <Stat label="Metas em andamento" value={<CountUp value={counters.goalsInProgress} />} icon={Target} href="/metas" index={4} />
+        <Stat label="Hábitos do dia" value={<><CountUp value={habitsDone} />/<CountUp value={counters.activeHabits} /></>} icon={Repeat} href="/habitos" index={5} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
