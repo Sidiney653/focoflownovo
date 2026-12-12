@@ -170,6 +170,27 @@ export function MapaDeFunilView({ workspaceId, userId }: Props) {
         updatedAt: row.updated_at as string,
       }));
 
+      // Sobe para a nuvem os mapas salvos neste aparelho enquanto a
+      // tabela não existia — nada fica preso no aparelho.
+      const localOnly = loadLocal().filter((m) => !list.some((c) => c.id === m.id));
+      if (localOnly.length) {
+        const { error: upError } = await supabase.from("funnel_maps").upsert(
+          localOnly.map((m) => ({
+            id: m.id,
+            workspace_id: workspaceId,
+            created_by: userId,
+            name: m.name,
+            data: m.data,
+          })),
+          { onConflict: "id" },
+        );
+        if (!upError) {
+          list = [...localOnly, ...list];
+          persistLocal([]);
+          toast.success("Mapas deste aparelho foram enviados para a nuvem.");
+        }
+      }
+
       if (list.length === 0) {
         const seed = {
           workspace_id: workspaceId,
@@ -540,9 +561,9 @@ export function MapaDeFunilView({ workspaceId, userId }: Props) {
 
       {cloud === false && (
         <div className="rounded-xl border border-warning/50 bg-warning/10 px-3 py-2 text-sm">
-          A tabela de mapas ainda não foi criada no Supabase, então por enquanto os mapas ficam salvos
-          neste aparelho. Para sincronizar celular e notebook, rode a migration{" "}
-          <code className="font-mono text-xs">20261008000015_mapa_de_funil.sql</code> no SQL Editor do Supabase.
+          <strong>Falta rodar o SQL no Supabase</strong> para os mapas salvarem na nuvem e
+          sincronizarem celular e notebook. Por enquanto ficam neste aparelho — e sobem sozinhos
+          quando o SQL for rodado (arquivo <code className="font-mono text-xs">supabase/SQL-PARA-RODAR-AGORA.sql</code>, um arquivo só).
         </div>
       )}
 
