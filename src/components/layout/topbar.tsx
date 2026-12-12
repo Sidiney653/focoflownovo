@@ -9,7 +9,7 @@ import { UserMenu } from "./user-menu";
 
 interface TopbarProps {
   onOpenMobileNav: () => void;
-  user: { id: string; name: string; email: string; avatarUrl: string | null };
+  user: { id: string; name: string; email: string; avatarUrl: string | null; theme: string | null };
   role: WorkspaceRole;
   workspaceId: string;
   memberships: WorkspaceMembership[];
@@ -25,6 +25,8 @@ export function Topbar({ onOpenMobileNav, user, role, workspaceId, memberships }
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
         <NotificationBell userId={user.id} />
         <UserMenu
+          userId={user.id}
+          initialTheme={user.theme}
           name={user.name}
           email={user.email}
           avatarUrl={user.avatarUrl}
