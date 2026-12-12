@@ -13,6 +13,7 @@ export interface Profile {
   job_title: string | null;
   phone: string | null;
   status: MemberStatus;
+  theme?: string | null;
   created_at: string;
   updated_at: string;
 }
