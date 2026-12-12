@@ -95,6 +95,7 @@ export function NotificationBell({ userId }: { userId: string }) {
     setOpen(false);
     if (n.type === "radar_digest") router.push("/radar");
     else if (n.task_id) router.push(`/tarefas?tarefa=${n.task_id}`);
+    else router.push("/dashboard");
   }
 
   return (
