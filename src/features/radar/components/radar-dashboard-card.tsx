@@ -7,7 +7,7 @@ import { ArrowUpRight, ExternalLink, Radar, Siren } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { pickHighlights, RADAR_TOPICS, type RadarTopic } from "@/lib/radar/topics";
+import { isRadarOnScope, pickHighlights, RADAR_TOPICS, type RadarTopic } from "@/lib/radar/topics";
 import { cn } from "@/lib/utils";
 import type { RadarItem, RadarSource } from "@/services/radar.service";
 import { timeAgo } from "@/utils/date";
@@ -20,13 +20,13 @@ interface Props {
   configured: boolean;
 }
 
-/** Card do Dashboard com as notícias de anúncios (Meta, Google, YouTube) das últimas 24 horas. */
+/** Card do Dashboard: low ticket + resposta direta no Facebook Ads, últimas 24 horas. */
 export function RadarDashboardCard({ items: initial, sources, configured }: Props) {
   const router = useRouter();
   const [items, setItems] = useState(initial);
   const [now, setNow] = useState<number | null>(null);
   const [checking, setChecking] = useState(false);
-  useEffect(() => { setItems(initial); setNow(Date.now()); }, [initial]);
+  useEffect(() => { setItems(initial.filter((i) => isRadarOnScope(`${i.title} ${i.summary ?? ""}`))); setNow(Date.now()); }, [initial]);
 
   // Ao abrir o Dashboard, busca novidades (limitado a 1 coleta a cada 10 min no servidor)
   const started = useRef(false);
@@ -65,7 +65,7 @@ export function RadarDashboardCard({ items: initial, sources, configured }: Prop
           </p>
         ) : last24h.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
-            {checking ? "Buscando as notícias de hoje…" : "Nenhuma novidade de anúncios (Meta, Google, YouTube, WhatsApp) nas últimas 24 horas."}
+            {checking ? "Buscando as notícias de hoje…" : "Nenhuma novidade de Meta Ads, low ticket ou resposta direta nas últimas 24 horas."}
           </p>
         ) : (
           <>
