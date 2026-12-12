@@ -94,11 +94,12 @@ export function MapaDeFunilView({ workspaceId, userId }: Props) {
       if (cloudRef.current) {
         setSaveState("saving");
         const supabase = createClient();
-        const { error } = await supabase
+        const { data: updated, error } = await supabase
           .from("funnel_maps")
           .update({ name: map.name, data: map.data })
-          .eq("id", map.id);
-        if (error) {
+          .eq("id", map.id)
+          .select("id");
+        if (error || !updated || updated.length === 0) {
           setSaveState("error");
           persistLocal(mapsRef.current);
           return;
@@ -189,7 +190,11 @@ export function MapaDeFunilView({ workspaceId, userId }: Props) {
             updatedAt: inserted.updated_at as string,
           }];
         } else {
+          // Insert falhou: modo local honesto, sem fingir que salvou na nuvem.
+          setCloud(false);
           list = [{ id: newId(), name: seed.name, data: seed.data, updatedAt: new Date().toISOString() }];
+          persistLocal(list);
+          setSaveState("local");
         }
       }
 
@@ -522,12 +527,14 @@ export function MapaDeFunilView({ workspaceId, userId }: Props) {
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs text-muted-foreground">
-          {cloud ? <Cloud className="h-3.5 w-3.5 text-success" /> : <CloudOff className="h-3.5 w-3.5 text-warning" />}
+          {cloud && saveState !== "error" ? <Cloud className="h-3.5 w-3.5 text-success" /> : <CloudOff className="h-3.5 w-3.5 text-warning" />}
           {saveState === "saving"
             ? "Salvando…"
-            : cloud
-              ? "Salvo na nuvem · sincroniza celular e notebook"
-              : "Salvo neste aparelho"}
+            : saveState === "error"
+              ? "Erro ao salvar na nuvem — salvo neste aparelho"
+              : cloud
+                ? "Salvo na nuvem · sincroniza celular e notebook"
+                : "Salvo neste aparelho"}
         </span>
       </header>
 
