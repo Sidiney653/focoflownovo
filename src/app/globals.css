@@ -326,3 +326,26 @@ body > * {
 .hero-float {
   animation: floaty 3.2s ease-in-out infinite;
 }
+
+/* Mapa de Funil: linha pontilhada "viva", fluindo do bloco de origem
+   para o bloco de destino (stroke-dashoffset contínuo). */
+@keyframes funnel-flow {
+  to { stroke-dashoffset: -8; }
+}
+@keyframes funnel-flow-glow {
+  to { stroke-dashoffset: -64; }
+}
+.funnel-edge-flow {
+  animation: funnel-flow 0.55s linear infinite;
+  will-change: stroke-dashoffset;
+}
+.funnel-edge-glow {
+  animation: funnel-flow-glow 1.6s linear infinite;
+  will-change: stroke-dashoffset;
+}
+@media (prefers-reduced-motion: reduce) {
+  .funnel-edge-flow,
+  .funnel-edge-glow {
+    animation: none !important;
+  }
+}
