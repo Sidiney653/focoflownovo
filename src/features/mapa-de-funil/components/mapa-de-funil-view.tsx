@@ -634,6 +634,17 @@ export function MapaDeFunilView({ workspaceId, userId }: Props) {
                       strokeWidth={selected ? 2.4 : 1.6}
                       strokeDasharray="1 7"
                       strokeLinecap="round"
+                      className="funnel-edge-flow"
+                    />
+                    <path
+                      d={p.d}
+                      fill="none"
+                      stroke={selected ? "#FFB37E" : "#FF7A2F"}
+                      strokeWidth={selected ? 3.2 : 2.6}
+                      strokeDasharray="1 63"
+                      strokeLinecap="round"
+                      opacity={0.9}
+                      className="funnel-edge-glow"
                     />
                     <path
                       d={p.d}
