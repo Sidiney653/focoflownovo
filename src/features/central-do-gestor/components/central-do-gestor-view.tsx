@@ -48,12 +48,15 @@ export function CentralDoGestorView({ clients: initial }: { clients: Client[] })
     startTransition(() => router.refresh());
   }
 
+  function focusForm() { const el=document.getElementById("client-name"); el?.scrollIntoView({behavior:"smooth",block:"center"}); window.setTimeout(()=>el?.focus(),350); }
   function openNew() {
+    focusForm();
     setEditing(null);
     setName(""); setContractValue(""); setMonths(""); setRecurrence("mensal"); setStartDate("");
   }
 
   function openEdit(client: Client) {
+    focusForm();
     setEditing(client);
     setName(client.name);
     setContractValue(String(client.contractValue));
