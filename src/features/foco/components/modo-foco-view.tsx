@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Pause, Play, RotateCcw, Timer } from "lucide-react";
+import { Cloud, CloudOff, Pause, Play, RotateCcw, Timer } from "lucide-react";
+import { toast } from "sonner";
+import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -19,17 +21,64 @@ function format(totalSeconds: number) {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-export function ModoFocoView() {
+interface Props {
+  workspaceId: string;
+  userId: string;
+}
+
+// Sessões concluídas gravadas no Supabase (focus_sessions), sincronizando
+// celular e notebook. Se a tabela ainda não existir (SQL pendente), a
+// contagem fica neste aparelho, avisa na tela e sobe sozinha depois.
+export function ModoFocoView({ workspaceId, userId }: Props) {
   const [total, setTotal] = useState(25 * 60);
   const [left, setLeft] = useState(25 * 60);
   const [running, setRunning] = useState(false);
   const [sessions, setSessions] = useState(0);
+  const [cloud, setCloud] = useState<boolean | null>(null);
   const intervalRef = useRef<number | null>(null);
+  const cloudRef = useRef<boolean | null>(null);
+  cloudRef.current = cloud;
+  const totalRef = useRef(total);
+  totalRef.current = total;
 
   useEffect(() => {
-    const saved = Number(localStorage.getItem("focoflow-foco-sessoes") ?? "0");
-    if (Number.isFinite(saved)) setSessions(saved);
-  }, []);
+    let cancelled = false;
+    (async () => {
+      const local = Number(localStorage.getItem("focoflow-foco-sessoes") ?? "0");
+      const localCount = Number.isFinite(local) ? local : 0;
+      const supabase = createClient();
+      const { count, error } = await supabase
+        .from("focus_sessions")
+        .select("id", { count: "exact", head: true })
+        .eq("workspace_id", workspaceId);
+      if (cancelled) return;
+      if (error) {
+        setCloud(false);
+        setSessions(localCount);
+        return;
+      }
+      setCloud(true);
+      let cloudCount = count ?? 0;
+      // Sobe a contagem antiga deste aparelho (sessões sem duração registrada).
+      if (localCount > cloudCount) {
+        const rows = Array.from({ length: localCount - cloudCount }, () => ({
+          workspace_id: workspaceId,
+          user_id: userId,
+          minutes: 0,
+        }));
+        const { error: upError } = await supabase.from("focus_sessions").insert(rows);
+        if (!upError) {
+          cloudCount = localCount;
+          localStorage.removeItem("focoflow-foco-sessoes");
+          toast.success("Sessões de foco deste aparelho foram enviadas para a nuvem.");
+        }
+      }
+      if (!cancelled) setSessions(cloudCount);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceId, userId]);
 
   useEffect(() => {
     if (!running) return;
@@ -37,11 +86,18 @@ export function ModoFocoView() {
       setLeft((prev) => {
         if (prev <= 1) {
           setRunning(false);
-          setSessions((n) => {
-            const next = n + 1;
+          setSessions((n) => n + 1);
+          if (cloudRef.current) {
+            void createClient()
+              .from("focus_sessions")
+              .insert({ workspace_id: workspaceId, user_id: userId, minutes: Math.round(totalRef.current / 60) })
+              .then(({ error }) => {
+                if (error) toast.error("Sessão concluída, mas não consegui salvar na nuvem.");
+              });
+          } else {
+            const next = Number(localStorage.getItem("focoflow-foco-sessoes") ?? "0") + 1;
             localStorage.setItem("focoflow-foco-sessoes", String(next));
-            return next;
-          });
+          }
           try {
             const ctx = new AudioContext();
             const osc = ctx.createOscillator();
@@ -107,6 +163,16 @@ export function ModoFocoView() {
         </Button>
       </div>
       {left === 0 && <p className="mt-4 font-medium text-primary">Sessão concluída. Bora pra próxima!</p>}
+      {cloud === true && (
+        <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+          <Cloud className="h-3.5 w-3.5 text-success" /> Sessões salvas no Supabase — celular e notebook.
+        </p>
+      )}
+      {cloud === false && (
+        <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-warning">
+          <CloudOff className="h-3.5 w-3.5" /> Falta rodar o SQL no Supabase: por enquanto a contagem fica neste aparelho e sobe sozinha depois.
+        </p>
+      )}
     </Card>
   );
 }
