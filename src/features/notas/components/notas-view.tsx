@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { NotebookPen, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -23,6 +23,9 @@ export function NotasView({ notes: initial }: { notes: Note[] }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [notes, setNotes] = useState(initial);
+  useEffect(() => setNotes(initial), [initial]);
+  const formRef = useRef<HTMLDivElement>(null);
+  function scrollToForm() { formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Note | null>(null);
   const [title, setTitle] = useState("");
@@ -34,12 +37,14 @@ export function NotasView({ notes: initial }: { notes: Note[] }) {
     setEditing(null);
     setTitle("");
     setContent("");
+    scrollToForm();
   }
 
   function openEdit(note: Note) {
     setEditing(note);
     setTitle(note.title);
     setContent(note.content);
+    scrollToForm();
   }
 
   const filtered = useMemo(() => {
@@ -86,7 +91,7 @@ export function NotasView({ notes: initial }: { notes: Note[] }) {
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar nas notas" className="pl-9" aria-label="Buscar nas notas" />
       </div>
 
-      <Card className="p-5">
+      <Card className="p-5" ref={formRef}>
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">{editing ? "Editar nota" : "Nova nota"}</h2>
