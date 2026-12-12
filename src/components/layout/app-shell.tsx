@@ -11,7 +11,7 @@ import { SIDEBAR_COOKIE } from "@/lib/constants";
 interface AppShellProps {
   children: React.ReactNode;
   initialCollapsed: boolean;
-  user: { id: string; name: string; email: string; avatarUrl: string | null };
+  user: { id: string; name: string; email: string; avatarUrl: string | null; theme: string | null };
   role: WorkspaceRole;
   workspace: { id: string; name: string };
   memberships: WorkspaceMembership[];
