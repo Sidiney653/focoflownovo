@@ -1,10 +1,17 @@
-import type { Metadata } from "next";
-import { OfertasProntasView } from "@/features/ofertas-prontas/components/ofertas-prontas-view";
-import { getSessionContext } from "@/lib/auth/session";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Ofertas Prontas" };
-
-export default async function OfertasProntasPage() {
-  const ctx = await getSessionContext();
-  return <OfertasProntasView workspaceId={ctx.workspace.id} userId={ctx.userId} />;
+// A aba separada foi removida a pedido do Sidiney (2026-12-12): as
+// ofertas modeladas vivem dentro de Ofertas Validadas, na sub-aba
+// "Ofertas Validadas". Links antigos (inclusive de importação) caem lá.
+export default async function OfertasProntasRedirect({
+  searchParams,
+}: {
+  searchParams: Promise<{ importar?: string }>;
+}) {
+  const { importar } = await searchParams;
+  redirect(
+    importar
+      ? `/ofertas-validadas?aba=validadas&importar=${encodeURIComponent(importar)}`
+      : "/ofertas-validadas?aba=validadas",
+  );
 }

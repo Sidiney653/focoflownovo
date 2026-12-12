@@ -13,8 +13,8 @@ gravação acontece com a sessão dele, nas regras normais do workspace.
   (`origin = 'muse'`, já marcada como aprovada, dados puxados da
   Biblioteca automaticamente):
   `https://focoflownovo.vercel.app/ofertas-validadas?importar=<código>`
-- Oferta modelada pronta → aba **Ofertas Prontas** (aguardando revisão):
-  `https://focoflownovo.vercel.app/ofertas-prontas?importar=<código>`
+- Oferta modelada pronta → sub-aba **Ofertas Validadas** dentro de Ofertas Validadas (aguardando revisão):
+  `https://focoflownovo.vercel.app/ofertas-validadas?aba=validadas&importar=<código>`
 
 Também dá para colar o link no campo "Importar do Muse" de cada aba.
 
@@ -44,7 +44,7 @@ payload = {"v": 1, "tipo": "pronta", "nome": "Nome da oferta",
            "original": "https://www.facebook.com/ads/library/?...",
            "notas": "US$ 5 · estrutura 1-1-3"}
 code = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
-print(f"https://focoflownovo.vercel.app/ofertas-prontas?importar={code}")
+print(f"https://focoflownovo.vercel.app/ofertas-validadas?aba=validadas&importar={code}")
 EOF
 ```
 
@@ -84,7 +84,7 @@ curl -X POST https://focoflownovo.vercel.app/api/muse/ofertas \
    estiver ligada, faz o POST acima).
 3. A oferta aparece em **Ofertas Validadas → Do Muse**, aprovada, com
    nome/preço/página/anúncios puxados automaticamente.
-4. Modelagem pronta → link `tipo: "pronta"` → **Ofertas Prontas**.
+4. Modelagem pronta → link `tipo: "pronta"` → sub-aba **Ofertas Validadas**.
 5. Ele revisa e toca **Aprovar e subir campanha** → status
    "Aprovada para campanha". A campanha é montada depois em **rascunho**
    (Muse/Metinha); quem publica é sempre o Sidiney.
@@ -93,7 +93,7 @@ curl -X POST https://focoflownovo.vercel.app/api/muse/ofertas \
 
 - Sem a API ligada, a entrada depende de 1 toque dele no link — é o
   preço de não enfraquecer a RLS nem compartilhar sessão/chave.
-- Ofertas Prontas/Memória/Modo Foco/Mapa de Funil só sincronizam na
+- Sub-aba Ofertas Validadas/Memória/Modo Foco/Mapa de Funil só sincronizam na
   nuvem depois de rodar `supabase/SQL-PARA-RODAR-AGORA.sql` uma vez no
   SQL Editor do Supabase. Antes disso salvam no aparelho, avisam na
   tela e sobem sozinhos quando as tabelas existirem.

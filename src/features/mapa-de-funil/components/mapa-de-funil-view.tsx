@@ -768,7 +768,10 @@ export function MapaDeFunilView({ workspaceId, userId }: Props) {
             )}
           </div>
 
-          <div className="absolute bottom-3 right-3 flex items-center gap-1 rounded-full border border-white/15 bg-[#17171b]/95 p-1 text-white shadow-lg">
+          <div
+            className="absolute bottom-3 right-3 flex items-center gap-1 rounded-full border border-white/15 bg-[#17171b]/95 p-1 text-white shadow-lg"
+            onPointerDown={(e) => e.stopPropagation()}
+          >
             <button type="button" aria-label="Diminuir zoom" className="rounded-full p-1.5 hover:bg-white/10" onClick={() => setView((v) => ({ ...v, scale: Math.max(0.25, v.scale * 0.85) }))}>
               <Minus className="h-4 w-4" />
             </button>

@@ -46,7 +46,7 @@ export function DividasView({ debts: initial }: { debts: Debt[] }) {
   const totalPendente = useMemo(() => debts.filter((d) => d.status === "pendente").reduce((s, d) => s + d.amount, 0), [debts]);
   const totalPaga = useMemo(() => debts.filter((d) => d.status === "paga").reduce((s, d) => s + d.amount, 0), [debts]);
   const overdue = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
     return debts.filter((d) => d.status === "pendente" && d.dueDate !== "" && d.dueDate < today).length;
   }, [debts]);
 
@@ -148,7 +148,7 @@ export function DividasView({ debts: initial }: { debts: Debt[] }) {
           ) : (
             <ul className="divide-y">
               {debts.map((d) => {
-                const isOverdue = d.status === "pendente" && d.dueDate !== "" && d.dueDate < new Date().toISOString().slice(0, 10);
+                const isOverdue = d.status === "pendente" && d.dueDate !== "" && d.dueDate < new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
                 return (
                   <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0">
                     <div>

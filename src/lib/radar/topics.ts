@@ -80,34 +80,67 @@ export function pickHighlights<T extends { topics: string[]; published_at: strin
   return { last24h, highlights, alerts };
 }
 
+// Plataformas/assuntos proibidos pelo Sidiney: se a notícia cita um
+// deles, não entra — mesmo que também cite Meta. Radar é só low ticket
+// + Facebook Ads, nada mais.
 const OFF_SCOPE_WORDS = [
-  "google ads", "google analytics", "performance max", "pmax", "adwords",
-  "youtube", "whatsapp", "tiktok", "linkedin ads", "pinterest ads",
-  "snapchat", "seo", "search engine",
+  "google", "youtube", "whatsapp", "tiktok", "linkedin", "pinterest",
+  "snapchat", "seo", "search engine", "adwords", "performance max",
+  "pmax", "bing", "microsoft ads", "amazon ads", "telegram",
+  "twitter ads", "x ads", "threads ads",
 ];
 
-const ON_SCOPE_WORDS = [
-  ...RADAR_PLATFORMS.meta.words,
-  "low ticket", "low-ticket", "baixo ticket", "tripwire",
-  "direct response", "resposta direta", "infoproduto", "funil", "funnel",
-  "copywriting", "página de vendas", "landing page", "oferta", "offer",
-  "criativo", "creative", "conjunto de anúncios", "ad set", "público",
-  "audience", "campanha", "campaign", "tráfego pago", "order bump",
-  "upsell", "checkout", "conversão", "conversion",
+// Só termos fortes entram. Palavra genérica sozinha ("oferta", "creative",
+// "campaign", "audience", "conversion", "checkout", "instagram", "meta")
+// NÃO basta: notícia genérica de marketing/negócios fica fora.
+const FACEBOOK_ADS_WORDS = [
+  "facebook ads", "meta ads", "instagram ads", "anúncios no facebook",
+  "anuncios no facebook", "anúncios na meta", "anuncios na meta",
+  "anúncios no instagram", "anuncios no instagram", "publicidade no facebook",
+  "publicidade na meta", "anunciar no facebook", "anunciar na meta",
+  "anunciar no instagram", "facebook advertising", "meta advertising",
+  "instagram advertising", "advantage+", "advantage plus", "meta advantage",
+  "andromeda", "conversions api", "gerenciador de anúncios",
+  "gerenciador de anuncios", "ads manager", "conjunto de anúncios",
+  "conjunto de anuncios", "ad set", "ad sets", "conta de anúncios",
+  "conta de anuncios", "ad account", "campanha no facebook",
+  "campanha na meta", "campanhas no facebook", "criativo de anúncio",
+  "criativos de anúncio", "criativos de anuncios", "partnership ads",
+  "pixel da meta", "pixel do facebook", "meta pixel", "facebook pixel",
+  "biblioteca de anúncios", "biblioteca de anuncios", "ads library",
+  "meta business", "facebook business", "custo por clique no facebook",
+  "anúncios do facebook", "anuncios do facebook", "anúncios da meta",
+  "anuncios da meta",
+];
+
+const LOW_TICKET_WORDS = [
+  "low ticket", "low-ticket", "baixo ticket", "produto de baixo ticket",
+  "oferta low ticket", "low ticket offer", "low-ticket product",
+  "low ticket product", "tripwire", "produto de entrada barato",
+  "infoproduto barato",
+];
+
+const DIRECT_RESPONSE_WORDS = [
+  "resposta direta", "direct response", "infoproduto", "infoprodutos",
+  "funil de vendas", "sales funnel", "copywriting", "página de vendas",
+  "pagina de vendas", "sales page", "vsl", "order bump", "upsell",
+  "downsell", "tráfego pago", "trafego pago",
 ];
 
 /**
- * Trava de escopo: só entra notícia de Meta/Facebook Ads, low ticket ou
- * resposta direta. Assunto fora (Google, YouTube, WhatsApp...) só passa
- * se a notícia for claramente sobre Meta Ads também.
+ * Trava de escopo (reforçada 2026-12-12): só entra notícia de Facebook
+ * Ads (Meta), low ticket ou resposta direta de infoproduto. Google,
+ * YouTube, WhatsApp e qualquer outra plataforma/assunto ficam fora,
+ * sem exceção. Termo genérico de marketing sozinho não passa.
  */
 export function isRadarOnScope(text: string): boolean {
   const t = normalize(text);
-  const onScope = ON_SCOPE_WORDS.some((w) => has(t, w));
-  if (!onScope) return false;
-  const offScope = OFF_SCOPE_WORDS.some((w) => has(t, w));
-  if (!offScope) return true;
-  const clearlyMeta = ["meta ads", "facebook ads", "instagram ads", "advantage+", "advantage plus"]
+  if (OFF_SCOPE_WORDS.some((w) => has(t, w))) return false;
+  return [...FACEBOOK_ADS_WORDS, ...LOW_TICKET_WORDS, ...DIRECT_RESPONSE_WORDS]
     .some((w) => has(t, w));
-  return clearlyMeta;
+}
+
+/** Fonte fora do escopo pelo endereço (Google/YouTube/WhatsApp etc.). */
+export function isOffScopeSourceUrl(url: string): boolean {
+  return /(google|youtube|whatsapp|searchengineland|digitalmarketer|tiktok|linkedin|pinterest|snapchat|bing\.com)/i.test(url);
 }

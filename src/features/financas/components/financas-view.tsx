@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDownCircle, ArrowUpCircle, Plus, Trash2, Users, Wallet } from "lucide-react";
+import { ArrowDownCircle, ArrowUpCircle, Pencil, Plus, Trash2, Users, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { cn } from "@/lib/utils";
 import { contractTotal, summarizeFinance, type Client, type Debt, type FinanceEntry } from "@/services/finance.service";
-import { createClientAction, createFinanceEntryAction, deleteClientAction, deleteFinanceEntryAction } from "../actions";
+import { createClientAction, createFinanceEntryAction, deleteClientAction, deleteFinanceEntryAction, updateClientAction, updateFinanceEntryAction } from "../actions";
 
 function brl(v: number): string {
   return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -27,7 +27,7 @@ function fmtDate(iso: string): string {
 }
 
 function todayKey(): string {
-  return new Date().toISOString().slice(0, 10);
+  return new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 }
 
 const ENTRY_CATEGORIES = ["Vendas", "Serviços", "Dívidas", "Moradia", "Alimentação", "Transporte", "Ferramentas", "Anúncios", "Outros"];
@@ -61,6 +61,8 @@ export function FinancasView({ entries: initialEntries, clients: initialClients,
   const [recurrence, setRecurrence] = useState("mensal");
   const [startDate, setStartDate] = useState("");
 
+  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
+  const [editingClientId, setEditingClientId] = useState<string | null>(null);
   const [deleteEntryId, setDeleteEntryId] = useState<string | null>(null);
   const [deleteClientId, setDeleteClientId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -82,12 +84,14 @@ export function FinancasView({ entries: initialEntries, clients: initialClients,
     if (!(value > 0)) { toast.error("Informe um valor maior que zero."); return; }
     if (!entryDate) { toast.error("Informe a data."); return; }
     setSaving(true);
-    const res = await createFinanceEntryAction({
-      type, amount: value, entryDate, category, description, clientId: clientId || null,
-    });
+    const payload = { type, amount: value, entryDate, category, description, clientId: clientId || null };
+    const res = editingEntryId
+      ? await updateFinanceEntryAction({ ...payload, entryId: editingEntryId })
+      : await createFinanceEntryAction(payload);
     setSaving(false);
     if (!res.ok) { toast.error(res.error); return; }
-    toast.success("Lançamento registrado.");
+    toast.success(editingEntryId ? "Lançamento atualizado." : "Lançamento registrado.");
+    setEditingEntryId(null);
     setAmount(""); setDescription(""); setClientId("");
     startTransition(() => router.refresh());
   }
@@ -99,15 +103,40 @@ export function FinancasView({ entries: initialEntries, clients: initialClients,
     if (!(value > 0)) { toast.error("Informe o valor mensal do contrato."); return; }
     if (!(m >= 1)) { toast.error("Informe a duração do contrato em meses."); return; }
     setSaving(true);
-    const res = await createClientAction({
+    const payload = {
       name: clientName.trim(), contractValue: value, months: m,
       recurrence, startDate: startDate || null,
-    });
+    };
+    const res = editingClientId
+      ? await updateClientAction({ ...payload, clientId: editingClientId })
+      : await createClientAction(payload);
     setSaving(false);
     if (!res.ok) { toast.error(res.error); return; }
-    toast.success("Cliente cadastrado.");
+    toast.success(editingClientId ? "Cliente atualizado." : "Cliente cadastrado.");
+    setEditingClientId(null);
     setClientName(""); setContractValue(""); setMonths(""); setStartDate("");
     startTransition(() => router.refresh());
+  }
+
+  function startEditEntry(e: FinanceEntry) {
+    setEditingEntryId(e.id);
+    setType(e.type);
+    setAmount(String(e.amount));
+    setEntryDate(e.entryDate);
+    setCategory(ENTRY_CATEGORIES.includes(e.category) ? e.category : "Outros");
+    setDescription(e.description ?? "");
+    setClientId(e.clientId ?? "");
+    document.getElementById("form-lancamento")?.scrollIntoView({ behavior: "smooth" });
+  }
+
+  function startEditClient(c: Client) {
+    setEditingClientId(c.id);
+    setClientName(c.name);
+    setContractValue(String(c.contractValue));
+    setMonths(String(c.months));
+    setRecurrence(c.recurrence || "mensal");
+    setStartDate(c.startDate ?? "");
+    document.getElementById("form-cliente")?.scrollIntoView({ behavior: "smooth" });
   }
 
   async function removeEntry() {
@@ -148,8 +177,8 @@ export function FinancasView({ entries: initialEntries, clients: initialClients,
       </p>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card className="p-5">
-          <h2 className="font-semibold">Novo lançamento</h2>
+        <Card className="p-5" id="form-lancamento">
+          <h2 className="font-semibold">{editingEntryId ? "Editar lançamento" : "Novo lançamento"}</h2>
           <div className="mt-3 space-y-3">
             <div className="flex gap-2">
               <Button variant={type === "entrada" ? "default" : "outline"} className="flex-1" onClick={() => { setType("entrada"); setCategory("Vendas"); }}>
@@ -174,12 +203,19 @@ export function FinancasView({ entries: initialEntries, clients: initialClients,
               </div>
             </div>
             <div className="space-y-1.5"><Label htmlFor="fin-desc">Descrição</Label><Input id="fin-desc" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex.: Venda do curso, pagamento do cliente..." maxLength={200} /></div>
-            <Button onClick={saveEntry} loading={saving}><Plus /> Registrar {type === "entrada" ? "entrada" : "saída"}</Button>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={saveEntry} loading={saving}><Plus /> {editingEntryId ? "Salvar alterações" : `Registrar ${type === "entrada" ? "entrada" : "saída"}`}</Button>
+              {editingEntryId && (
+                <Button variant="outline" onClick={() => { setEditingEntryId(null); setAmount(""); setDescription(""); setClientId(""); }}>
+                  <X /> Cancelar edição
+                </Button>
+              )}
+            </div>
           </div>
         </Card>
 
-        <Card className="p-5">
-          <h2 className="flex items-center gap-2 font-semibold"><Users className="h-4 w-4 text-primary" /> Novo cliente / contrato</h2>
+        <Card className="p-5" id="form-cliente">
+          <h2 className="flex items-center gap-2 font-semibold"><Users className="h-4 w-4 text-primary" /> {editingClientId ? "Editar cliente / contrato" : "Novo cliente / contrato"}</h2>
           <p className="mt-1 text-sm text-muted-foreground">O total do contrato é calculado sozinho: valor mensal × quantidade de meses.</p>
           <div className="mt-3 space-y-3">
             <div className="space-y-1.5"><Label htmlFor="cli-name">Cliente</Label><Input id="cli-name" value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder="Nome do cliente ou empresa" maxLength={120} /></div>
@@ -199,7 +235,14 @@ export function FinancasView({ entries: initialEntries, clients: initialClients,
                 Total do contrato: <b>{brl(previewTotal)}</b> ({brl(Number(contractValue))} × {months} {Number(months) === 1 ? "mês" : "meses"})
               </p>
             )}
-            <Button onClick={saveClient} loading={saving}><Plus /> Cadastrar cliente</Button>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={saveClient} loading={saving}><Plus /> {editingClientId ? "Salvar alterações" : "Cadastrar cliente"}</Button>
+              {editingClientId && (
+                <Button variant="outline" onClick={() => { setEditingClientId(null); setClientName(""); setContractValue(""); setMonths(""); setStartDate(""); }}>
+                  <X /> Cancelar edição
+                </Button>
+              )}
+            </div>
           </div>
         </Card>
       </div>
@@ -222,6 +265,7 @@ export function FinancasView({ entries: initialEntries, clients: initialClients,
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge variant="default">Total: {brl(contractTotal(c))}</Badge>
+                    <Button variant="ghost" size="icon" onClick={() => startEditClient(c)} aria-label="Editar cliente"><Pencil /></Button>
                     <Button variant="ghost" size="icon" onClick={() => setDeleteClientId(c.id)} aria-label="Excluir cliente"><Trash2 className="text-destructive" /></Button>
                   </div>
                 </li>
@@ -252,7 +296,10 @@ export function FinancasView({ entries: initialEntries, clients: initialClients,
                       {e.type === "entrada" ? "+" : "−"} {brl(e.amount)}
                     </span>
                     {!e.debtId && (
-                      <Button variant="ghost" size="icon" onClick={() => setDeleteEntryId(e.id)} aria-label="Excluir lançamento"><Trash2 className="text-destructive" /></Button>
+                      <>
+                        <Button variant="ghost" size="icon" onClick={() => startEditEntry(e)} aria-label="Editar lançamento"><Pencil /></Button>
+                        <Button variant="ghost" size="icon" onClick={() => setDeleteEntryId(e.id)} aria-label="Excluir lançamento"><Trash2 className="text-destructive" /></Button>
+                      </>
                     )}
                   </div>
                 </li>

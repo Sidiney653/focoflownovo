@@ -40,6 +40,20 @@ export async function createContentTypeAction(input: ContentTypeFormValues): Pro
   return { ok: true, data: undefined };
 }
 
+export async function updateContentTypeAction(input: ContentTypeFormValues & { contentTypeId: string }): Promise<ActionResult> {
+  const parsed = contentTypeFormSchema.safeParse(input);
+  const idParsed = contentTypeIdSchema.safeParse({ contentTypeId: input.contentTypeId });
+  if (!parsed.success || !idParsed.success) return invalid();
+  const ctx = await getSessionContext();
+  const supabase = await createClient();
+  const current = await getContentType(supabase, idParsed.data.contentTypeId);
+  if (!current || current.workspace_id !== ctx.workspace.id) return invalid("Tipo não encontrado.");
+  const { error } = await supabase.from("content_types").update({ name: parsed.data.name }).eq("id", idParsed.data.contentTypeId);
+  if (error) return { ok: false, error: toUserMessage(error) };
+  revalidateContent();
+  return { ok: true, data: undefined };
+}
+
 export async function deleteContentTypeAction(contentTypeId: string): Promise<ActionResult> {
   const parsed = contentTypeIdSchema.safeParse({ contentTypeId });
   if (!parsed.success) return invalid();
@@ -86,6 +100,32 @@ export async function createContentItemAction(input: ContentItemFormValues): Pro
     publish_at: toPublishAt(parsed.data.publishAt),
     description: parsed.data.description || null,
   });
+  if (error) return { ok: false, error: toUserMessage(error) };
+  revalidateContent();
+  return { ok: true, data: undefined };
+}
+
+export async function updateContentItemAction(input: ContentItemFormValues & { contentItemId: string }): Promise<ActionResult> {
+  const parsed = contentItemFormSchema.safeParse(input);
+  const idParsed = contentItemIdSchema.safeParse({ contentItemId: input.contentItemId });
+  if (!parsed.success || !idParsed.success) return invalid();
+  const ctx = await getSessionContext();
+  const supabase = await createClient();
+  const current = await getContentItem(supabase, idParsed.data.contentItemId);
+  if (!current || current.workspace_id !== ctx.workspace.id) return invalid("Conteúdo não encontrado.");
+  if (parsed.data.contentTypeId) {
+    const type = await getContentType(supabase, parsed.data.contentTypeId);
+    if (!type || type.workspace_id !== ctx.workspace.id) return invalid("Tipo de conteúdo não encontrado.");
+  }
+  const { error } = await supabase.from("content_items").update({
+    title: parsed.data.title,
+    platform: parsed.data.platform,
+    content_type_id: parsed.data.contentTypeId ?? null,
+    format: parsed.data.format || null,
+    status: parsed.data.status,
+    publish_at: toPublishAt(parsed.data.publishAt),
+    description: parsed.data.description || null,
+  }).eq("id", idParsed.data.contentItemId);
   if (error) return { ok: false, error: toUserMessage(error) };
   revalidateContent();
   return { ok: true, data: undefined };

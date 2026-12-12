@@ -23,12 +23,10 @@ export const resetPasswordSchema = z
   .object({ password, confirmPassword: z.string() })
   .refine((v) => v.password === v.confirmPassword, { path: ["confirmPassword"], message: "As senhas não coincidem." });
 
-/** Código enviado por e-mail na confirmação da conta (OTP do Supabase).
- * O Supabase pode enviar 6 ou 8 dígitos conforme a configuração do projeto,
- * por isso o formulário aceita os dois tamanhos. */
+/** Código de 6 dígitos enviado por e-mail na confirmação da conta (OTP do Supabase). */
 export const otpSchema = z.object({
   email,
-  code: z.string().trim().regex(/^\d{6,8}$/, "Informe o código enviado por e-mail."),
+  code: z.string().trim().regex(/^\d{6,8}$/, "Informe o código recebido por e-mail."),
 });
 
 export type OtpInput = z.infer<typeof otpSchema>;

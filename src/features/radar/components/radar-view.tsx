@@ -69,7 +69,7 @@ export function RadarView({ items: initial, sources, lastRunAt, isAdmin, configu
   const [, startTransition] = useTransition();
   const [now, setNow] = useState<Date | null>(null);
   useEffect(
-    () => setItems(initial.filter((i) => isRadarOnScope(`${i.title} ${i.summary ?? ""}`))),
+    () => setItems(initial.filter((i) => isRadarOnScope(`${i.title} ${i.summary ?? ""} ${i.title_original ?? ""}`))),
     [initial],
   );
   useEffect(() => setNow(new Date()), [initial]);

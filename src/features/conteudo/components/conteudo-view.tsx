@@ -17,7 +17,8 @@ import { PageHeader } from "@/components/shared/page-header";
 import type { ContentItem, ContentPlatform, ContentStatus, ContentType } from "@/services/content.service";
 import {
   createContentItemAction, createContentTypeAction, deleteContentItemAction,
-  deleteContentTypeAction, updateContentItemStatusAction,
+  deleteContentTypeAction, updateContentItemAction, updateContentItemStatusAction,
+  updateContentTypeAction,
 } from "../actions";
 
 const PLATFORMS: Record<ContentPlatform, string> = {
@@ -57,6 +58,8 @@ export function ConteudoView({ types, items }: Props) {
 
   // Novo tipo de conteúdo
   const [newType, setNewType] = useState("");
+  const [editingTypeId, setEditingTypeId] = useState<string | null>(null);
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
 
   // Novo conteúdo (programação)
   const [title, setTitle] = useState("");
@@ -79,10 +82,13 @@ export function ConteudoView({ types, items }: Props) {
   async function saveType() {
     if (!newType.trim()) { toast.error("Informe o nome do tipo."); return; }
     setSaving(true);
-    const res = await createContentTypeAction({ name: newType.trim() });
+    const res = editingTypeId
+      ? await updateContentTypeAction({ name: newType.trim(), contentTypeId: editingTypeId })
+      : await createContentTypeAction({ name: newType.trim() });
     setSaving(false);
     if (!res.ok) { toast.error(res.error); return; }
-    toast.success("Tipo de conteúdo criado.");
+    toast.success(editingTypeId ? "Tipo atualizado." : "Tipo de conteúdo criado.");
+    setEditingTypeId(null);
     setNewType("");
     refresh();
   }
@@ -90,7 +96,7 @@ export function ConteudoView({ types, items }: Props) {
   async function saveItem() {
     if (!title.trim()) { toast.error("Informe o título do conteúdo."); return; }
     setSaving(true);
-    const res = await createContentItemAction({
+    const payload = {
       title: title.trim(),
       platform,
       contentTypeId: contentTypeId || null,
@@ -98,12 +104,28 @@ export function ConteudoView({ types, items }: Props) {
       status,
       publishAt: publishAt || null,
       description: description.trim() || undefined,
-    });
+    };
+    const res = editingItemId
+      ? await updateContentItemAction({ ...payload, contentItemId: editingItemId })
+      : await createContentItemAction(payload);
     setSaving(false);
     if (!res.ok) { toast.error(res.error); return; }
-    toast.success("Conteúdo adicionado à programação.");
+    toast.success(editingItemId ? "Conteúdo atualizado." : "Conteúdo adicionado à programação.");
+    setEditingItemId(null);
     setTitle(""); setFormat(""); setDescription(""); setPublishAt(""); setContentTypeId("");
     refresh();
+  }
+
+  function startEditItem(item: ContentItem) {
+    setEditingItemId(item.id);
+    setTitle(item.title);
+    setPlatform(item.platform);
+    setContentTypeId(item.contentTypeId ?? "");
+    setFormat(item.format ?? "");
+    setStatus(item.status);
+    setPublishAt(item.publishAt ? item.publishAt.slice(0, 16) : "");
+    setDescription(item.description ?? "");
+    document.getElementById("form-conteudo")?.scrollIntoView({ behavior: "smooth" });
   }
 
   async function changeStatus(item: ContentItem, next: ContentStatus) {
@@ -146,6 +168,9 @@ export function ConteudoView({ types, items }: Props) {
             {types.map((t) => (
               <Badge key={t.id} variant="secondary" className="gap-1 py-1 pl-3 pr-1 text-sm">
                 {t.name}
+                <button type="button" onClick={() => { setEditingTypeId(t.id); setNewType(t.name); }} aria-label={`Editar tipo ${t.name}`} className="rounded p-0.5 hover:bg-primary/20">
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
                 <button type="button" onClick={() => setDeleteTypeId(t.id)} aria-label={`Excluir tipo ${t.name}`} className="rounded p-0.5 hover:bg-destructive/20">
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -154,14 +179,17 @@ export function ConteudoView({ types, items }: Props) {
           </div>
           <div className="flex max-w-md gap-2">
             <Input value={newType} onChange={(e) => setNewType(e.target.value)} placeholder="Novo tipo: vídeo, post, reel..." maxLength={60} aria-label="Novo tipo de conteúdo" />
-            <Button onClick={saveType} loading={saving}><Plus /> Adicionar tipo</Button>
+            <Button onClick={saveType} loading={saving}><Plus /> {editingTypeId ? "Salvar tipo" : "Adicionar tipo"}</Button>
+            {editingTypeId && (
+              <Button variant="outline" onClick={() => { setEditingTypeId(null); setNewType(""); }}>Cancelar</Button>
+            )}
           </div>
         </div>
       </Card>
 
-      <Card className="p-5">
+      <Card className="p-5" id="form-conteudo">
         <div className="space-y-3">
-          <h2 className="flex items-center gap-2 font-semibold"><CalendarClock className="h-4 w-4" /> Programar conteúdo</h2>
+          <h2 className="flex items-center gap-2 font-semibold"><CalendarClock className="h-4 w-4" /> {editingItemId ? "Editar conteúdo" : "Programar conteúdo"}</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="content-title">Título</Label>
@@ -212,7 +240,14 @@ export function ConteudoView({ types, items }: Props) {
             <Label htmlFor="content-desc">Anotações</Label>
             <Textarea id="content-desc" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Roteiro, ideias, links..." rows={3} />
           </div>
-          <Button onClick={saveItem} loading={saving}><Plus /> Adicionar à programação</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={saveItem} loading={saving}><Plus /> {editingItemId ? "Salvar alterações" : "Adicionar à programação"}</Button>
+            {editingItemId && (
+              <Button variant="outline" onClick={() => { setEditingItemId(null); setTitle(""); setFormat(""); setDescription(""); setPublishAt(""); setContentTypeId(""); }}>
+                <X /> Cancelar edição
+              </Button>
+            )}
+          </div>
         </div>
       </Card>
 
@@ -242,9 +277,14 @@ export function ConteudoView({ types, items }: Props) {
               <CardContent className="flex flex-col gap-2 p-4">
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="font-semibold leading-snug">{item.title}</h3>
-                  <Button variant="ghost" size="icon" onClick={() => setDeleteItemId(item.id)} aria-label="Excluir conteúdo">
-                    <Trash2 className="text-destructive" />
-                  </Button>
+                  <div className="flex shrink-0">
+                    <Button variant="ghost" size="icon" onClick={() => startEditItem(item)} aria-label="Editar conteúdo">
+                      <Pencil />
+                    </Button>
+                    <Button variant="ghost" size="icon" onClick={() => setDeleteItemId(item.id)} aria-label="Excluir conteúdo">
+                      <Trash2 className="text-destructive" />
+                    </Button>
+                  </div>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   <Badge variant="secondary">{PLATFORMS[item.platform]}</Badge>

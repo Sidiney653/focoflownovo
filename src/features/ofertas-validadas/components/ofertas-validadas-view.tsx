@@ -23,6 +23,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { cn } from "@/lib/utils";
 import { decodeImportCode, type MuseImportPayload } from "@/lib/offers/import-code";
 import type { Offer } from "@/services/offers.service";
+import { OfertasProntasView } from "@/features/ofertas-prontas/components/ofertas-prontas-view";
 import {
   createMuseOfferAction, createOfferAction, deleteOfferAction, moveOfferOriginAction,
   recordOfferCountAction, refreshOfferDataAction, toggleOfferApprovedAction,
@@ -30,7 +31,7 @@ import {
 } from "../actions";
 
 function todayKey(): string {
-  return new Date().toISOString().slice(0, 10);
+  return new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 }
 
 function fmtDate(iso: string | null): string {
@@ -54,7 +55,9 @@ function isEscalada(o: Offer): boolean {
   return o.adCount >= 80 && days !== null && days >= 30;
 }
 
-type Tab = "todas" | "minhas" | "muse";
+// Sub-abas: Todas / Minhas (ele cadastra) / Do Muse / Ofertas Validadas
+// (ofertas aprovadas e modeladas, com página, copies e criativos).
+type Tab = "todas" | "minhas" | "muse" | "validadas";
 
 const COUNTRIES = [
   { value: "BR", label: "Brasil" },
@@ -67,7 +70,15 @@ const COUNTRIES = [
   { value: "PT", label: "Portugal" },
 ];
 
-export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
+export function OfertasValidadasView({
+  offers: initial,
+  workspaceId,
+  userId,
+}: {
+  offers: Offer[];
+  workspaceId: string;
+  userId: string;
+}) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [offers, setOffers] = useState(initial);
@@ -105,9 +116,17 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
   useEffect(() => setOffers(initial), [initial]);
 
   useEffect(() => {
-    const code = new URLSearchParams(window.location.search).get("importar");
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("aba") === "validadas") setTab("validadas");
+    const code = params.get("importar");
     if (!code) return;
     const payload = decodeImportCode(code);
+    if (payload?.tipo === "pronta") {
+      // Oferta modelada: abre a sub-aba Ofertas Validadas e deixa o
+      // código na URL para ela mostrar o card de importação.
+      setTab("validadas");
+      return;
+    }
     window.history.replaceState(null, "", window.location.pathname);
     if (payload?.tipo === "validada") {
       setPendingImport(payload);
@@ -278,6 +297,21 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
         description="Ofertas mineradas na Biblioteca de Anúncios, separadas entre as que você cadastrou e as que o Muse garimpou. Tudo salvo no seu workspace e sincronizado entre celular e notebook."
       />
 
+      {/* Sub-abas: Minhas / Do Muse / Ofertas Validadas (modeladas) */}
+      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
+        <TabsList className="flex-wrap">
+          <TabsTrigger value="todas">Todas ({counts.total})</TabsTrigger>
+          <TabsTrigger value="minhas">Minhas ({counts.minhas})</TabsTrigger>
+          <TabsTrigger value="muse">Do Muse ({counts.muse})</TabsTrigger>
+          <TabsTrigger value="validadas">Ofertas Validadas</TabsTrigger>
+        </TabsList>
+      </Tabs>
+
+      {tab === "validadas" ? (
+        <OfertasProntasView workspaceId={workspaceId} userId={userId} embedded />
+      ) : (
+        <>
+
       {pendingImport && (
         <Card className="cascade border-primary/60 bg-primary/5">
           <CardContent className="space-y-3 p-4">
@@ -432,7 +466,14 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
                   disabled={!importText.trim()}
                   onClick={() => {
                     const payload = decodeImportCode(importText);
-                    if (payload?.tipo === "validada") {
+                    if (payload?.tipo === "pronta") {
+                      const code = importText.match(/[?&]importar=([A-Za-z0-9_-]+)/)?.[1];
+                      if (code) {
+                        window.location.href = `/ofertas-validadas?aba=validadas&importar=${code}`;
+                        return;
+                      }
+                      setTab("validadas");
+                    } else if (payload?.tipo === "validada") {
                       setPendingImport(payload);
                       setImportText("");
                       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -448,15 +489,6 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
           </CardContent>
         </Card>
       )}
-
-      {/* Abas Minhas / Do Muse */}
-      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
-        <TabsList>
-          <TabsTrigger value="todas">Todas ({counts.total})</TabsTrigger>
-          <TabsTrigger value="minhas">Minhas ({counts.minhas})</TabsTrigger>
-          <TabsTrigger value="muse">Do Muse ({counts.muse})</TabsTrigger>
-        </TabsList>
-      </Tabs>
 
       {visible.length === 0 ? (
         <EmptyState
@@ -704,6 +736,9 @@ export function OfertasValidadasView({ offers: initial }: { offers: Offer[] }) {
             );
           })}
         </div>
+      )}
+
+        </>
       )}
 
       <ConfirmDialog

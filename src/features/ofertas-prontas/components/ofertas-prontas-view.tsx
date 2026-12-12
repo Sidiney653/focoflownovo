@@ -1,6 +1,6 @@
 "use client";
 
-// Ofertas Prontas: ofertas já modeladas (página construída, copies e
+// Sub-aba "Ofertas Validadas" (dentro de Ofertas Validadas): ofertas já modeladas (página construída, copies e
 // criativos) chegam aqui para a revisão do Sidiney. Ele aprova
 // ("Aprovar e subir campanha" só registra a aprovação — a campanha é
 // montada depois em RASCUNHO pelo Muse/Metinha e quem publica é ele),
@@ -42,6 +42,8 @@ const SELECT =
 interface Props {
   workspaceId: string;
   userId: string;
+  /** Dentro da sub-aba de Ofertas Validadas: sem cabeçalho de página próprio. */
+  embedded?: boolean;
 }
 
 interface FormState {
@@ -96,7 +98,7 @@ function toRow(offer: ReadyOffer, workspaceId: string, userId: string) {
 
 type Filter = "todas" | ReadyOfferStatus;
 
-export function OfertasProntasView({ workspaceId, userId }: Props) {
+export function OfertasProntasView({ workspaceId, userId, embedded = false }: Props) {
   const [offers, setOffers] = useState<ReadyOffer[]>([]);
   const [loading, setLoading] = useState(true);
   const [cloud, setCloud] = useState<boolean | null>(null);
@@ -271,7 +273,7 @@ export function OfertasProntasView({ workspaceId, userId }: Props) {
         ? offers.map((o) => (o.id === editingId ? offer : o))
         : [offer, ...offers];
       if (await applyList(next, offer)) {
-        toast.success(editingId ? "Oferta pronta atualizada." : "Oferta pronta adicionada para sua revisão.");
+        toast.success(editingId ? "Oferta validada atualizada." : "Oferta validada adicionada para sua revisão.");
         setForm(EMPTY_FORM);
         setEditingId(null);
         setFormOpen(false);
@@ -321,7 +323,7 @@ export function OfertasProntasView({ workspaceId, userId }: Props) {
 
   async function remove(offer: ReadyOffer) {
     const ok = await applyList(offers.filter((o) => o.id !== offer.id), undefined, offer.id);
-    if (ok) toast.success("Oferta pronta excluída.");
+    if (ok) toast.success("Oferta validada excluída.");
     return ok;
   }
 
@@ -376,7 +378,7 @@ export function OfertasProntasView({ workspaceId, userId }: Props) {
   const deleteOffer = offers.find((o) => o.id === deleteId) ?? null;
 
   const statCards = [
-    { label: "Ofertas prontas", value: counts.total },
+    { label: "Ofertas validadas", value: counts.total },
     { label: "Aguardando aprovação", value: counts.aguardando },
     { label: "Aprovadas p/ campanha", value: counts.aprovada },
     { label: "Descartadas", value: counts.descartada },
@@ -384,10 +386,15 @@ export function OfertasProntasView({ workspaceId, userId }: Props) {
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        title="Ofertas Prontas"
-        description="Ofertas já modeladas — página construída, copies e criativos prontos — aguardando a sua revisão. Aprovou aqui, a campanha é montada em rascunho e quem publica é você."
-        actions={
+      {embedded ? (
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold tracking-tight">Ofertas Validadas</h2>
+            <p className="text-sm text-muted-foreground">
+              Ofertas já modeladas — página construída, copies e criativos prontos — aguardando a sua
+              revisão. Aprovou aqui, a campanha é montada em rascunho e quem publica é você.
+            </p>
+          </div>
           <Button
             onClick={() => {
               setEditingId(null);
@@ -395,10 +402,26 @@ export function OfertasProntasView({ workspaceId, userId }: Props) {
               setFormOpen((v) => !v);
             }}
           >
-            <Plus className="h-4 w-4" /> Adicionar oferta pronta
+            <Plus className="h-4 w-4" /> Adicionar oferta validada
           </Button>
-        }
-      />
+        </div>
+      ) : (
+        <PageHeader
+          title="Ofertas Validadas"
+          description="Ofertas já modeladas — página construída, copies e criativos prontos — aguardando a sua revisão. Aprovou aqui, a campanha é montada em rascunho e quem publica é você."
+          actions={
+            <Button
+              onClick={() => {
+                setEditingId(null);
+                setForm(EMPTY_FORM);
+                setFormOpen((v) => !v);
+              }}
+            >
+              <Plus className="h-4 w-4" /> Adicionar oferta validada
+            </Button>
+          }
+        />
+      )}
 
       {cloud === false && (
         <Card className="border-warning/60 bg-warning/5">
@@ -423,7 +446,7 @@ export function OfertasProntasView({ workspaceId, userId }: Props) {
         <Card className="cascade border-primary/60 bg-primary/5">
           <CardContent className="space-y-3 p-4">
             <p className="flex items-center gap-2 font-semibold">
-              <Rocket className="h-5 w-5 text-primary" /> Oferta pronta do Muse aguardando
+              <Rocket className="h-5 w-5 text-primary" /> Oferta validada do Muse aguardando
             </p>
             <p className="text-sm text-muted-foreground">
               <strong className="text-foreground">{pendingImport.nome}</strong>
@@ -460,7 +483,7 @@ export function OfertasProntasView({ workspaceId, userId }: Props) {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Rocket className="h-5 w-5 text-primary" />
-              {editingId ? "Editar oferta pronta" : "Nova oferta pronta"}
+              {editingId ? "Editar oferta validada" : "Nova oferta validada"}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -548,11 +571,11 @@ export function OfertasProntasView({ workspaceId, userId }: Props) {
       </Tabs>
 
       {loading ? (
-        <p className="py-10 text-center text-sm text-muted-foreground">Carregando ofertas prontas...</p>
+        <p className="py-10 text-center text-sm text-muted-foreground">Carregando ofertas validadas...</p>
       ) : visible.length === 0 ? (
         <EmptyState
           icon={Rocket}
-          title={offers.length === 0 ? "Nenhuma oferta pronta ainda" : "Nada neste filtro"}
+          title={offers.length === 0 ? "Nenhuma oferta validada ainda" : "Nada neste filtro"}
           description={
             offers.length === 0
               ? "Quando uma oferta modelada ficar pronta (página, copies e criativos), ela aparece aqui para você revisar e aprovar."
@@ -740,7 +763,7 @@ export function OfertasProntasView({ workspaceId, userId }: Props) {
       <ConfirmDialog
         open={!!deleteOffer}
         onOpenChange={(open) => !open && setDeleteId(null)}
-        title="Excluir oferta pronta?"
+        title="Excluir oferta validada?"
         description={deleteOffer ? `"${deleteOffer.name}" será excluída de vez. Essa ação não tem volta.` : ""}
         confirmLabel="Excluir"
         onConfirm={async () => {

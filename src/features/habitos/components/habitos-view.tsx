@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Flame, Plus, Repeat, Trash2 } from "lucide-react";
+import { Check, Flame, Pencil, Plus, Repeat, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { cn } from "@/lib/utils";
 import { currentStreak, toISODate, type Habit } from "@/services/habits.service";
-import { createHabitAction, deleteHabitAction, toggleHabitDoneAction } from "../actions";
+import { createHabitAction, deleteHabitAction, toggleHabitDoneAction, updateHabitAction } from "../actions";
 
 interface Props {
   habits: Habit[];
@@ -29,6 +29,7 @@ export function HabitosView({ habits, logsByHabit, today }: Props) {
   const [, startTransition] = useTransition();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [toggling, setToggling] = useState<string | null>(null);
@@ -48,10 +49,14 @@ export function HabitosView({ habits, logsByHabit, today }: Props) {
   async function save() {
     if (!name.trim()) { toast.error("Informe o nome do hábito."); return; }
     setSaving(true);
-    const res = await createHabitAction({ name: name.trim(), description: description.trim() || undefined });
+    const payload = { name: name.trim(), description: description.trim() || undefined };
+    const res = editingId
+      ? await updateHabitAction({ ...payload, habitId: editingId })
+      : await createHabitAction(payload);
     setSaving(false);
     if (!res.ok) { toast.error(res.error); return; }
-    toast.success("Hábito criado.");
+    toast.success(editingId ? "Hábito atualizado." : "Hábito criado.");
+    setEditingId(null);
     setName(""); setDescription("");
     refresh();
   }
@@ -81,9 +86,9 @@ export function HabitosView({ habits, logsByHabit, today }: Props) {
         actions={<Badge variant="secondary" className="text-sm">{doneCount} de {habits.length} feitos hoje</Badge>}
       />
 
-      <Card className="p-5">
+      <Card className="p-5" id="form-habito">
         <div className="space-y-3">
-          <h2 className="font-semibold">Adicionar hábito</h2>
+          <h2 className="font-semibold">{editingId ? "Editar hábito" : "Adicionar hábito"}</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="habit-name">Hábito</Label>
@@ -94,7 +99,14 @@ export function HabitosView({ habits, logsByHabit, today }: Props) {
               <Input id="habit-desc" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex.: todos os dias de manhã" maxLength={500} />
             </div>
           </div>
-          <Button onClick={save} loading={saving}><Plus /> Adicionar hábito</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={save} loading={saving}><Plus /> {editingId ? "Salvar alterações" : "Adicionar hábito"}</Button>
+            {editingId && (
+              <Button variant="outline" onClick={() => { setEditingId(null); setName(""); setDescription(""); }}>
+                <X /> Cancelar edição
+              </Button>
+            )}
+          </div>
         </div>
       </Card>
 
@@ -129,6 +141,19 @@ export function HabitosView({ habits, logsByHabit, today }: Props) {
                       </label>
                       {habit.description && <p className="text-sm text-muted-foreground">{habit.description}</p>}
                     </div>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => {
+                        setEditingId(habit.id);
+                        setName(habit.name);
+                        setDescription(habit.description ?? "");
+                        document.getElementById("form-habito")?.scrollIntoView({ behavior: "smooth" });
+                      }}
+                      aria-label="Editar hábito"
+                    >
+                      <Pencil />
+                    </Button>
                     <Button variant="ghost" size="icon" onClick={() => setDeleteId(habit.id)} aria-label="Excluir hábito">
                       <Trash2 className="text-destructive" />
                     </Button>

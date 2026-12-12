@@ -12,5 +12,5 @@ export default async function OfertasValidadasPage() {
   // Fonte da verdade: Supabase (tabela offers, RLS por workspace).
   // Por isso a mesma oferta aparece no celular e no notebook da mesma conta.
   const offers = await listOffers(supabase, ctx.workspace.id);
-  return <OfertasValidadasView offers={offers} />;
+  return <OfertasValidadasView offers={offers} workspaceId={ctx.workspace.id} userId={ctx.userId} />;
 }

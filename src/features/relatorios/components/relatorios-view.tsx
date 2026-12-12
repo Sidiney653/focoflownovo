@@ -55,9 +55,10 @@ export function RelatoriosView({ entries, clients, debts }: Props) {
       map.set(key, row);
     }
     let saldo = 0;
+    // Acumula desde o primeiro mês e só depois corta para os últimos 12,
+    // senão o saldo acumulado recomeçava do zero com mais de 1 ano de dados.
     return [...map.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
-      .slice(-12)
       .map(([key, row]) => {
         saldo += row.entradas - row.saidas;
         return {
@@ -66,7 +67,8 @@ export function RelatoriosView({ entries, clients, debts }: Props) {
           saidas: Math.round(row.saidas * 100) / 100,
           saldo: Math.round(saldo * 100) / 100,
         };
-      });
+      })
+      .slice(-12);
   }, [entries]);
 
   const topCategory = byCategory[0];

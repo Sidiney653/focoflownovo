@@ -5,14 +5,15 @@
 // salva neste aparelho, avisa na tela e sobe sozinho para a nuvem
 // quando a tabela aparecer — nada fica preso no aparelho.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Brain, Cloud, CloudOff, Plus, Search, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Brain, Cloud, CloudOff, Mic, MicOff, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { createClient } from "@/lib/supabase/client";
 
 interface MemoryItem {
@@ -35,6 +36,10 @@ export function MemoriaView({ workspaceId, userId }: Props) {
   const [cloud, setCloud] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [listening, setListening] = useState(false);
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
 
   const loadLocal = useCallback((): MemoryItem[] => {
     try {
@@ -107,6 +112,30 @@ export function MemoriaView({ workspaceId, userId }: Props) {
   async function add() {
     const text = draft.trim();
     if (!text || saving) return;
+    if (editingId) {
+      setSaving(true);
+      try {
+        if (cloud) {
+          const { error } = await createClient()
+            .from("memory_items")
+            .update({ text })
+            .eq("id", editingId);
+          if (error) {
+            toast.error("Não consegui salvar na nuvem. Tenta de novo.");
+            return;
+          }
+        } else {
+          persistLocal(items.map((i) => (i.id === editingId ? { ...i, text } : i)));
+        }
+        setItems(items.map((i) => (i.id === editingId ? { ...i, text } : i)));
+        setEditingId(null);
+        setDraft("");
+        toast.success("Memória atualizada.");
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
     const item: MemoryItem = { id: crypto.randomUUID(), text, createdAt: new Date().toISOString() };
     setSaving(true);
     try {
@@ -131,6 +160,45 @@ export function MemoriaView({ workspaceId, userId }: Props) {
     } finally {
       setSaving(false);
     }
+  }
+
+  function toggleVoice() {
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    const w = window as unknown as Record<string, unknown>;
+    const Ctor = (w.SpeechRecognition ?? w.webkitSpeechRecognition) as
+      | (new () => {
+          lang: string;
+          interimResults: boolean;
+          onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+          onend: (() => void) | null;
+          onerror: (() => void) | null;
+          start: () => void;
+          stop: () => void;
+        })
+      | undefined;
+    if (!Ctor) {
+      toast.error("Este navegador não tem ditado por voz. Usa o Chrome no Android ou digita o texto.");
+      return;
+    }
+    const rec = new Ctor();
+    rec.lang = "pt-BR";
+    rec.interimResults = false;
+    rec.onresult = (e) => {
+      const said = e.results[0]?.[0]?.transcript?.trim();
+      if (said) setDraft((d) => (d.trim() ? `${d.trim()} ${said}` : said));
+    };
+    rec.onend = () => setListening(false);
+    rec.onerror = () => {
+      setListening(false);
+      toast.error("Não consegui ouvir. Confere a permissão do microfone e tenta de novo.");
+    };
+    recognitionRef.current = rec;
+    setListening(true);
+    rec.start();
   }
 
   async function remove(id: string) {
@@ -178,9 +246,30 @@ export function MemoriaView({ workspaceId, userId }: Props) {
           placeholder="Anota aqui o que você não quer esquecer: ideia, número, compromisso, insight..."
           rows={3}
         />
-        <div className="mt-3 flex justify-end">
+        <div className="mt-3 flex flex-wrap justify-end gap-2">
+          <Button
+            type="button"
+            variant={listening ? "destructive" : "outline"}
+            onClick={toggleVoice}
+            aria-label={listening ? "Parar ditado por voz" : "Ditar por voz"}
+          >
+            {listening ? <MicOff className="mr-2 h-4 w-4" /> : <Mic className="mr-2 h-4 w-4" />}
+            {listening ? "Ouvindo... toca para parar" : "Ditar por voz"}
+          </Button>
+          {editingId && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setEditingId(null);
+                setDraft("");
+              }}
+            >
+              <X className="mr-2 h-4 w-4" /> Cancelar edição
+            </Button>
+          )}
           <Button type="button" onClick={add} loading={saving} disabled={!draft.trim() || saving}>
-            <Plus className="mr-2 h-4 w-4" /> Guardar na memória
+            <Plus className="mr-2 h-4 w-4" /> {editingId ? "Salvar alterações" : "Guardar na memória"}
           </Button>
         </div>
       </Card>
@@ -222,19 +311,47 @@ export function MemoriaView({ workspaceId, userId }: Props) {
                   {new Date(item.createdAt).toLocaleString("pt-BR")}
                 </p>
               </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Apagar item da memória"
-                onClick={() => remove(item.id)}
-              >
-                <Trash2 className="h-4 w-4 text-destructive" />
-              </Button>
+              <div className="flex shrink-0">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Editar item da memória"
+                  onClick={() => {
+                    setEditingId(item.id);
+                    setDraft(item.text);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                >
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Apagar item da memória"
+                  onClick={() => setDeleteId(item.id)}
+                >
+                  <Trash2 className="h-4 w-4 text-destructive" />
+                </Button>
+              </div>
             </Card>
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={deleteId !== null}
+        onOpenChange={(o) => !o && setDeleteId(null)}
+        title="Apagar da memória?"
+        description="O item será apagado e não pode ser recuperado."
+        onConfirm={async () => {
+          if (!deleteId) return false;
+          await remove(deleteId);
+          setDeleteId(null);
+          return true;
+        }}
+      />
     </div>
   );
 }

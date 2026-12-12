@@ -1,6 +1,6 @@
 // Testes do Radar: leitura de feeds e classificação. Rodar: npx tsx tests/unit/radar.test.ts
 import { parseFeed, isSafeFeedUrl, stripHtml } from "../../src/lib/radar/feeds";
-import { classify, detectPlatforms, matchesKeywords, pickHighlights, platformHintFromUrl } from "../../src/lib/radar/topics";
+import { classify, detectPlatforms, isOffScopeSourceUrl, isRadarOnScope, matchesKeywords, pickHighlights, platformHintFromUrl } from "../../src/lib/radar/topics";
 
 let fail = 0;
 const ok = (c: boolean, m: string) => { console.log((c ? "ok   " : "FALHA") + "  " + m); if (!c) fail++; };
@@ -55,26 +55,27 @@ ok(hl.highlights[0].id === "c" && hl.highlights[1].id === "b", "dashboard: alert
 ok(hl.alerts.length === 2, "dashboard: conta alertas (instabilidade + política)");
 ok(pickHighlights(sample, nowMs, 1).highlights.length === 1, "dashboard: respeita o limite de itens");
 
-ok(JSON.stringify(detectPlatforms("Google Ads lança novidades no Performance Max")) === '["google"]', "plataforma: Google Ads");
-ok(JSON.stringify(detectPlatforms("YouTube testa anúncios nos Shorts")) === '["youtube"]', "plataforma: YouTube");
 ok(JSON.stringify(detectPlatforms("Instagram e Facebook mudam o Advantage+")) === '["meta"]', "plataforma: Meta");
-ok(detectPlatforms("Meta e Google disputam anunciantes").length === 2, "plataforma: notícia com Meta e Google");
 ok(detectPlatforms("Mercado de varejo cresce").length === 0, "plataforma: notícia sem plataforma");
-ok(platformHintFromUrl("https://blog.google/products/ads-commerce/rss/") === "google", "pista: blog oficial do Google");
-ok(platformHintFromUrl("https://ads-developers.googleblog.com/feeds/posts/default") === "google", "pista: Google Ads Developer Blog");
 ok(platformHintFromUrl("https://about.fb.com/news/feed/") === "meta", "pista: Meta Newsroom");
-ok(platformHintFromUrl("https://blog.youtube/rss/") === "youtube", "pista: blog do YouTube");
 ok(platformHintFromUrl("https://news.google.com/rss/search?q=x") === null, "pista: Google Notícias não força plataforma");
-ok(classify("Google amplia o Performance Max e a correspondência ampla").includes("ai") && classify("Google amplia o Performance Max e a correspondência ampla").includes("delivery"), "temas de Google Ads (IA e entrega)");
-ok(classify("Novos anúncios bumper nos Shorts do YouTube").includes("formats"), "temas de YouTube (formatos)");
 
-ok(detectPlatforms("Meta amplia anúncios para WhatsApp no Brasil").includes("whatsapp"), "plataforma: WhatsApp");
-ok(detectPlatforms("Meta amplia anúncios para WhatsApp no Brasil").includes("meta"), "WhatsApp também conta como Meta");
-ok(detectPlatforms("New click-to-WhatsApp ads features").includes("whatsapp"), "plataforma: click-to-WhatsApp");
-ok(platformHintFromUrl("https://business.whatsapp.com/blog/rss") === "whatsapp", "pista: site do WhatsApp Business");
 ok(classify("Como montar um funil de vendas com VSL e copy de resposta direta").includes("direct"), "tema: resposta direta (PT)");
 ok(classify("Direct response advertising: offer and landing page tests").includes("direct"), "tema: resposta direta (EN)");
-ok(classify("Campanhas de click to WhatsApp geram mais leads").includes("direct"), "tema: campanha de WhatsApp conta como resposta direta");
+
+// Trava de escopo: só low ticket + Facebook Ads, nada mais
+ok(isRadarOnScope("Meta lança novo Advantage+ para campanhas no Facebook Ads"), "escopo: Facebook Ads entra");
+ok(isRadarOnScope("Como vender infoproduto low ticket com funil de vendas"), "escopo: low ticket entra");
+ok(isRadarOnScope("Copywriting de resposta direta para página de vendas"), "escopo: resposta direta entra");
+ok(!isRadarOnScope("Google Ads anuncia novidade no Performance Max"), "escopo: Google fora");
+ok(!isRadarOnScope("YouTube muda monetização de vídeos"), "escopo: YouTube fora");
+ok(!isRadarOnScope("WhatsApp Business ganha catálogo novo"), "escopo: WhatsApp fora");
+ok(!isRadarOnScope("Meta e Google disputam anunciantes"), "escopo: citou Google, fora mesmo com Meta");
+ok(!isRadarOnScope("Instagram lança recurso novo para criadores"), "escopo: Instagram orgânico fora");
+ok(!isRadarOnScope("Empresa anuncia oferta e campanha de marketing"), "escopo: marketing genérico fora");
+ok(!isRadarOnScope("Mercado de varejo cresce no trimestre"), "escopo: negócios genérico fora");
+ok(isOffScopeSourceUrl("https://news.google.com/rss/search?q=x"), "fonte: Google News fora");
+ok(!isOffScopeSourceUrl("https://about.fb.com/news/feed/"), "fonte: Meta Newsroom dentro");
 
 console.log(fail ? `\n${fail} FALHA(S)` : "\nRADAR UNIT: TODOS OS TESTES PASSARAM");
 process.exit(fail ? 1 : 0);

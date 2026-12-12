@@ -4,7 +4,7 @@
  * Como o Muse não tem a sessão logada do Sidiney nem chave de serviço
  * (e a RLS não é enfraquecida), ele entrega a oferta como um link:
  *   https://focoflownovo.vercel.app/ofertas-validadas?importar=<código>
- *   https://focoflownovo.vercel.app/ofertas-prontas?importar=<código>
+ *   https://focoflownovo.vercel.app/ofertas-validadas?aba=validadas&importar=<código> (oferta modelada)
  * Ao abrir logado, o app mostra a oferta aguardando e ele toca em
  * "Adicionar" — a gravação acontece com a sessão dele, dentro das
  * regras normais do workspace. O código é só JSON em base64url
@@ -59,8 +59,10 @@ export function encodeImportCode(payload: MuseImportPayload): string {
 }
 
 export function buildImportLink(baseUrl: string, payload: MuseImportPayload): string {
-  const path = payload.tipo === "validada" ? "/ofertas-validadas" : "/ofertas-prontas";
-  return `${baseUrl.replace(/\/$/, "")}${path}?importar=${encodeImportCode(payload)}`;
+  // Oferta modelada cai dentro de Ofertas Validadas, na sub-aba "Ofertas Validadas".
+  const path = payload.tipo === "validada" ? "/ofertas-validadas" : "/ofertas-validadas?aba=validadas";
+  const sep = path.includes("?") ? "&" : "?";
+  return `${baseUrl.replace(/\/$/, "")}${path}${sep}importar=${encodeImportCode(payload)}`;
 }
 
 const str = (v: unknown, max: number): string =>

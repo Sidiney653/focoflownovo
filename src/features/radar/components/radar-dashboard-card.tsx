@@ -26,7 +26,7 @@ export function RadarDashboardCard({ items: initial, sources, configured }: Prop
   const [items, setItems] = useState(initial);
   const [now, setNow] = useState<number | null>(null);
   const [checking, setChecking] = useState(false);
-  useEffect(() => { setItems(initial.filter((i) => isRadarOnScope(`${i.title} ${i.summary ?? ""}`))); setNow(Date.now()); }, [initial]);
+  useEffect(() => { setItems(initial.filter((i) => isRadarOnScope(`${i.title} ${i.summary ?? ""} ${i.title_original ?? ""}`))); setNow(Date.now()); }, [initial]);
 
   // Ao abrir o Dashboard, busca novidades (limitado a 1 coleta a cada 10 min no servidor)
   const started = useRef(false);

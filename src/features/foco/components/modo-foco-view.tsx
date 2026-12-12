@@ -86,8 +86,12 @@ export function ModoFocoView({ workspaceId, userId }: Props) {
       setLeft((prev) => {
         if (prev <= 1) {
           setRunning(false);
-          setSessions((n) => n + 1);
-          if (cloudRef.current) {
+          // Pausa de 5 min não conta como sessão de foco concluída.
+          const isFocusSession = totalRef.current > 5 * 60;
+          if (isFocusSession) setSessions((n) => n + 1);
+          if (!isFocusSession) {
+            // só avisa (som/vibração abaixo), sem gravar sessão
+          } else if (cloudRef.current) {
             void createClient()
               .from("focus_sessions")
               .insert({ workspace_id: workspaceId, user_id: userId, minutes: Math.round(totalRef.current / 60) })
@@ -117,7 +121,7 @@ export function ModoFocoView({ workspaceId, userId }: Props) {
     return () => {
       if (intervalRef.current) window.clearInterval(intervalRef.current);
     };
-  }, [running]);
+  }, [running, userId, workspaceId]);
 
   function choose(minutes: number) {
     setRunning(false);

@@ -34,6 +34,23 @@ export async function createHabitAction(input: HabitFormValues): Promise<ActionR
   return { ok: true, data: undefined };
 }
 
+export async function updateHabitAction(input: HabitFormValues & { habitId: string }): Promise<ActionResult> {
+  const parsed = habitFormSchema.safeParse(input);
+  const idParsed = habitIdSchema.safeParse({ habitId: input.habitId });
+  if (!parsed.success || !idParsed.success) return invalid();
+  const ctx = await getSessionContext();
+  const supabase = await createClient();
+  const current = await getHabit(supabase, idParsed.data.habitId);
+  if (!current || current.workspace_id !== ctx.workspace.id) return invalid("Hábito não encontrado.");
+  const { error } = await supabase.from("habits").update({
+    name: parsed.data.name,
+    description: parsed.data.description || null,
+  }).eq("id", idParsed.data.habitId);
+  if (error) return { ok: false, error: toUserMessage(error) };
+  revalidateHabitos();
+  return { ok: true, data: undefined };
+}
+
 export async function deleteHabitAction(habitId: string): Promise<ActionResult> {
   const parsed = habitIdSchema.safeParse({ habitId });
   if (!parsed.success) return invalid();

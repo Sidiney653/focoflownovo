@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isOffScopeSourceUrl, isRadarOnScope } from "@/lib/radar/topics";
 
 export interface RadarItem {
   id: string;
@@ -45,6 +46,9 @@ export async function getRadarData(supabase: SupabaseClient, workspaceId: string
   const seen = new Set<string>();
   const list: RadarItem[] = [];
   for (const i of items.data ?? []) {
+    // Trava de escopo também na leitura: item antigo fora do tema
+    // (Google/YouTube/WhatsApp/genérico) nunca aparece na tela.
+    if (!isRadarOnScope(`${i.title} ${i.summary ?? ""} ${i.title_original ?? ""}`)) continue;
     const key = (i.title as string).toLowerCase().replace(/\s+-\s+[^-]+$/, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -53,7 +57,7 @@ export async function getRadarData(supabase: SupabaseClient, workspaceId: string
   }
   return {
     items: list,
-    sources: (sources.data ?? []) as RadarSource[],
+    sources: ((sources.data ?? []) as RadarSource[]).filter((src) => !isOffScopeSourceUrl(src.url)),
     lastRunAt: (refresh.data?.last_run_at as string | null) ?? null,
   };
 }

@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { classify, detectPlatforms, isRadarOnScope, matchesKeywords, platformHintFromUrl } from "./topics";
+import { classify, detectPlatforms, isOffScopeSourceUrl, isRadarOnScope, matchesKeywords, platformHintFromUrl } from "./topics";
 import { fetchFeed, parseFeed } from "./feeds";
 import { detectLang, translateToPt } from "./translate";
 
@@ -31,8 +31,31 @@ export async function refreshWorkspaceRadar(admin: SupabaseClient, workspaceId: 
   const cutoff = Date.now() - KEEP_DAYS * 86400000;
   let newItems = 0, failed = 0;
 
+  // Escopo rígido (low ticket + Facebook Ads, nada mais): fonte fora do
+  // escopo é removida (os itens dela saem junto) e item antigo fora do
+  // escopo é apagado, mesmo que tenha entrado antes da trava apertar.
+  const allSources = (sources ?? []) as SourceRow[];
+  const offScopeSources = allSources.filter((src) => isOffScopeSourceUrl(src.url));
+  if (offScopeSources.length) {
+    await admin.from("radar_sources").delete().in("id", offScopeSources.map((src) => src.id));
+  }
+  const activeSources = allSources.filter((src) => !isOffScopeSourceUrl(src.url));
+  if (!onlySourceId) {
+    const { data: existing } = await admin
+      .from("radar_items")
+      .select("id, title, summary, title_original")
+      .eq("workspace_id", workspaceId)
+      .limit(1000);
+    const offIds = ((existing ?? []) as { id: string; title: string; summary: string | null; title_original: string | null }[])
+      .filter((i) => !isRadarOnScope(`${i.title} ${i.summary ?? ""} ${i.title_original ?? ""}`))
+      .map((i) => i.id);
+    for (let i = 0; i < offIds.length; i += 100) {
+      await admin.from("radar_items").delete().in("id", offIds.slice(i, i + 100));
+    }
+  }
+
   await Promise.all(
-    ((sources ?? []) as SourceRow[]).map(async (s) => {
+    activeSources.map(async (s) => {
       try {
         const items = parseFeed(await fetchFeed(s.url))
           .filter((i) => new Date(i.publishedAt).getTime() >= cutoff)
@@ -83,7 +106,7 @@ export async function refreshWorkspaceRadar(admin: SupabaseClient, workspaceId: 
     await admin.from("radar_refresh").upsert({ workspace_id: workspaceId, last_run_at: new Date().toISOString() }, { onConflict: "workspace_id", ignoreDuplicates: false });
     await sendDailyDigest(admin, workspaceId);
   }
-  return { sources: sources?.length ?? 0, failed, newItems };
+  return { sources: activeSources.length, failed, newItems };
 }
 
 const TRANSLATE_PER_RUN = 25;
