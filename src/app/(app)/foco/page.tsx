@@ -6,11 +6,11 @@ import { getSessionContext } from "@/lib/auth/session";
 export const metadata: Metadata = { title: "Modo Foco" };
 
 export default async function ModoFocoPage() {
-  await getSessionContext();
+  const ctx = await getSessionContext();
   return (
     <div className="space-y-5">
       <PageHeader title="Modo Foco" description="Sessões de foco sem distrações: escolhe o tempo e começa." />
-      <ModoFocoView />
+      <ModoFocoView workspaceId={ctx.workspace.id} userId={ctx.userId} />
     </div>
   );
 }
