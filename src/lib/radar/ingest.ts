@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { classify, detectPlatforms, matchesKeywords, platformHintFromUrl } from "./topics";
+import { classify, detectPlatforms, isRadarOnScope, matchesKeywords, platformHintFromUrl } from "./topics";
 import { fetchFeed, parseFeed } from "./feeds";
 import { detectLang, translateToPt } from "./translate";
 
@@ -37,6 +37,7 @@ export async function refreshWorkspaceRadar(admin: SupabaseClient, workspaceId: 
         const items = parseFeed(await fetchFeed(s.url))
           .filter((i) => new Date(i.publishedAt).getTime() >= cutoff)
           .filter((i) => matchesKeywords(`${i.title} ${i.summary ?? ""}`, s.keywords))
+          .filter((i) => isRadarOnScope(`${i.title} ${i.summary ?? ""}`))
           .slice(0, MAX_PER_SOURCE);
 
         if (items.length) {
