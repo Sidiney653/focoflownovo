@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useEffect, useRef, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -14,9 +14,12 @@ import { UserAvatar } from "@/components/shared/user-avatar";
 import { signOutAction } from "@/features/auth/actions";
 import { switchWorkspaceAction } from "@/features/workspace/actions";
 import { ROLE_LABEL } from "@/lib/permissions";
+import { createClient } from "@/lib/supabase/client";
 import type { WorkspaceMembership, WorkspaceRole } from "@/types/domain";
 
 interface UserMenuProps {
+  userId: string;
+  initialTheme: string | null;
   name: string;
   email: string;
   avatarUrl: string | null;
@@ -25,10 +28,27 @@ interface UserMenuProps {
   memberships: WorkspaceMembership[];
 }
 
-export function UserMenu({ name, email, avatarUrl, role, workspaceId, memberships }: UserMenuProps) {
+export function UserMenu({ userId, initialTheme, name, email, avatarUrl, role, workspaceId, memberships }: UserMenuProps) {
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
   const [pending, startTransition] = useTransition();
+  const themeApplied = useRef(false);
+
+  // Tema salvo no Supabase (profiles.theme): igual no celular e no notebook.
+  useEffect(() => {
+    if (themeApplied.current) return;
+    themeApplied.current = true;
+    if (initialTheme === "dark" || initialTheme === "light") setTheme(initialTheme);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialTheme]);
+
+  function toggleTheme() {
+    const next = resolvedTheme === "dark" ? "light" : "dark";
+    setTheme(next);
+    // Grava na nuvem; se a coluna ainda não existir (SQL pendente), fica
+    // só neste aparelho até o SQL rodar — sem travar a troca de tema.
+    void createClient().from("profiles").update({ theme: next }).eq("id", userId);
+  }
 
   function switchWorkspace(id: string) {
     if (id === workspaceId) return;
@@ -65,7 +85,7 @@ export function UserMenu({ name, email, avatarUrl, role, workspaceId, membership
         <DropdownMenuItem asChild>
           <Link href="/configuracoes#workspace"><Settings /> Configurações</Link>
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
+        <DropdownMenuItem onSelect={toggleTheme}>
           {resolvedTheme === "dark" ? <Sun /> : <Moon />}
           {resolvedTheme === "dark" ? "Usar tema claro" : "Usar tema escuro"}
         </DropdownMenuItem>
