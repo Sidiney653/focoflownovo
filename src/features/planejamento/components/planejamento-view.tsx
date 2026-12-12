@@ -45,12 +45,15 @@ export function PlanejamentoView({ plans: initial }: { plans: Plan[] }) {
     startTransition(() => router.refresh());
   }
 
+  function focusForm() { const el=document.getElementById("plan-title"); el?.scrollIntoView({behavior:"smooth",block:"center"}); window.setTimeout(()=>el?.focus(),350); }
   function openNew() {
+    focusForm();
     setEditing(null);
     setTitle(""); setDescription(""); setStartDate(""); setEndDate(""); setStatus("planejado");
   }
 
   function openEdit(plan: Plan) {
+    focusForm();
     setEditing(plan);
     setTitle(plan.title);
     setDescription(plan.description ?? "");
