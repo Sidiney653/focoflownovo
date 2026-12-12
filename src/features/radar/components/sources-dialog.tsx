@@ -44,7 +44,7 @@ export function SourcesDialog({ open, onOpenChange, sources }: { open: boolean; 
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>Fontes do Radar</DialogTitle>
-          <DialogDescription>Feeds RSS/Atom consultados gratuitamente. Palavras-chave filtram fontes gerais para manter só o que for sobre anúncios (Meta, Google, YouTube).</DialogDescription>
+          <DialogDescription>Feeds RSS/Atom consultados gratuitamente. Escopo fixo: só low ticket + resposta direta no Facebook Ads (Meta). Palavras-chave filtram as fontes gerais.</DialogDescription>
         </DialogHeader>
         <ul className="flex flex-col divide-y rounded-lg border">
           {sources.map((s) => (
