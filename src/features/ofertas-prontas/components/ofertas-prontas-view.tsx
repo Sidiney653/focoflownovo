@@ -389,7 +389,7 @@ export function OfertasProntasView({ workspaceId, userId, embedded = false }: Pr
       {embedded ? (
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-bold tracking-tight">Ofertas Validadas</h2>
+            <h2 className="text-lg font-bold tracking-tight">Ofertas modeladas</h2>
             <p className="text-sm text-muted-foreground">
               Ofertas já modeladas — página construída, copies e criativos prontos — aguardando a sua
               revisão. Aprovou aqui, a campanha é montada em rascunho e quem publica é você.
@@ -407,7 +407,7 @@ export function OfertasProntasView({ workspaceId, userId, embedded = false }: Pr
         </div>
       ) : (
         <PageHeader
-          title="Ofertas Validadas"
+          title="Ofertas Mineradas"
           description="Ofertas já modeladas — página construída, copies e criativos prontos — aguardando a sua revisão. Aprovou aqui, a campanha é montada em rascunho e quem publica é você."
           actions={
             <Button
