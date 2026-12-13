@@ -36,6 +36,14 @@ print(f"https://focoflownovo.vercel.app/gasto-trafego-infoproduto?importar={code
 EOF
 ```
 
+**Produto = página de venda ativa na campanha** (regra do Sidiney,
+2026-12-13): definir `produto` pela página de vendas para onde a
+campanha aponta e **sempre preencher** — é assim que ele filtra e vê
+quais produtos estão no período. Na aba há filtro por produto
+(chips com os produtos presentes no período), nome do produto em
+destaque por linha e **resumo/subtotal por produto** (gasto,
+imposto, cliques, visitas, IC, custo/IC, compras, faturamento).
+
 Campos da linha: `data` (yyyy-MM-dd, America/Sao_Paulo) e `produto`
 obrigatórios; `campanha`, `conta`, `gasto`, `impostoMeta`, `cliques`,
 `visitas`, `custoPorVisita` (calculado se ausente e houver
