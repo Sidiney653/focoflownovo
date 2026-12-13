@@ -135,8 +135,7 @@ export function PushActivate({ workspaceId }: { workspaceId: string }) {
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        Cada celular ativa uma vez. Os interruptores Push da tabela abaixo
-        controlam o push de venda (IC não notifica).
+        Chega só “Venda Aprovada” + valor em R$ (dólar convertido), com o raio do FocoFlow. Cada celular ativa uma vez; IC não notifica.
       </p>
     </Card>
   );
