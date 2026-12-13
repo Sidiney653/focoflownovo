@@ -28,3 +28,20 @@ de pixel: a Hotmart avisa cada IC/venda/cancelamento por webhook.
 - Valor = comissão do produtor quando presente; senão preço cheio.
 - E-mail do comprador só mascarado; payload bruto sem dados pessoais.
 - Reembolso/chargeback/cancelamento abatem o agregado do dia.
+
+## Fase 2 — estrutura completa (2026-12-13)
+Abas em /traqueamento: Resumo | Meta (Contas/Campanhas/Conjuntos/Anúncios,
+colunas personalizáveis persistidas) | UTMs | Pedidos | Eventos |
+Relatórios (CSV) | Regras | Taxas | Despesas | Notificações | Integrações.
+Só Meta + Hotmart. Dashboard padrão FATIAS DE BOLO 01: front PRO + Bases,
+order bumps (Cheesecakes, Brownies, Postres en Vaso, Rellenos, Vitrina) e
+upsell/downsell Taller rastreados separados por produto (transação própria
+na Hotmart), somados no faturamento/lucro. PURCHASE_COMPLETE não soma de
+novo no agregado (só PURCHASE_APPROVED).
+Migration 0022 (tracking_rules/rule_runs/expenses/fees/notifications/
+preferences + payment_type/country em hotmart_events): rodar o bloco 0022
+de supabase/SQL-PARA-RODAR-AGORA.sql no SQL Editor.
+Regras: POST /api/traqueamento/rules/run {dryRun} — sem META_ACCESS_TOKEN
+só avalia e registra; com token executa pausar/ativar/orçamento no Facebook.
+Script UTM: colar nas páginas de venda (rebanadasdepastel, cápsulas) antes
+de </body> — snippet copiável na aba Integrações.
