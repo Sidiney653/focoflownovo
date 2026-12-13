@@ -1,6 +1,6 @@
 /* FocoFlow service worker: apenas página offline.
    Não armazena dados da API nem páginas autenticadas em cache (privacidade). */
-const CACHE = "focoflow-shell-v1";
+const CACHE = "focoflow-shell-v2";
 const OFFLINE_ASSETS = ["/offline.html", "/icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {
@@ -23,12 +23,12 @@ self.addEventListener("fetch", (event) => {
 self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
-  const title = data.title || "FocoFlow";
+  const title = data.title || "Venda Aprovada";
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || "",
-      icon: "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
+      icon: "/api/push/icon",
+      badge: "/api/push/icon",
       tag: data.tag || "focoflow-traqueamento",
       renotify: true,
       vibrate: [200, 100, 200],
