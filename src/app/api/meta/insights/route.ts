@@ -124,6 +124,8 @@ export async function GET(request: NextRequest) {
       const brl = e.currency === "USD" ? (Number(e.value) || 0) * COTACAO_USD_BRL
         : e.currency === "BRL" ? Number(e.value) || 0 : 0;
       if (IC_EVENTS.includes(e.event_type)) { row.ic += source === "meta" ? 1 : 0; row.pending += 1; }
+      if (e.event_type === "PURCHASE_REFUNDED") row.refunded += 1;
+      if (e.event_type === "PURCHASE_CHARGEBACK") row.chargebacks += 1;
       if (APPROVED_EVENTS.includes(e.event_type)) {
         if (source === "meta") row.sales += 1;
         row.revenue += source === "meta" ? brl : 0;
