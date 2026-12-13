@@ -619,10 +619,10 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
         />
       ) : (
         <Card className="overflow-x-auto p-0">
-          <table className="w-full min-w-[860px] text-sm">
+          <table className="w-full min-w-[1180px] text-sm">
             <thead>
               <tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
-                {["Data", "Produto / campanha", "Gasto", "Imposto Meta", "Cliques", "Visitas", "Custo/visita", "CTR", "IC", "Custo/IC", ""].map((h) => (
+                {["Data", "Produto / campanha", "Gasto", "Imposto Meta", "Cliques no link", "Custo/clique", "Visitas", "Custo/visita", "CTR", "IC", "Custo/IC", "Compras", "Custo/compra", ""].map((h) => (
                   <th key={h} className="px-3 py-3 font-semibold">{h}</th>
                 ))}
               </tr>
@@ -640,11 +640,14 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
                     <td className="whitespace-nowrap px-3 py-3">{brl(r.gasto)}</td>
                     <td className="whitespace-nowrap px-3 py-3">{brl(r.impostoMeta)}</td>
                     <td className="px-3 py-3">{intFmt(r.cliques)}</td>
+                    <td className="whitespace-nowrap px-3 py-3">{r.cliques && r.cliques > 0 && r.gasto ? brl(r.gasto / r.cliques) : "—"}</td>
                     <td className="px-3 py-3">{intFmt(r.visitas)}</td>
                     <td className="whitespace-nowrap px-3 py-3">{brl(r.custoPorVisita)}</td>
                     <td className="px-3 py-3">{pctFmt(r.ctr)}</td>
                     <td className="px-3 py-3">{intFmt(r.ic)}</td>
                     <td className="whitespace-nowrap px-3 py-3">{brl(custoPorIc(r.gasto, r.ic))}</td>
+                    <td className="px-3 py-3">{intFmt(r.compras)}</td>
+                    <td className="whitespace-nowrap px-3 py-3">{r.compras && r.compras > 0 && r.gasto ? brl(r.gasto / r.compras) : "—"}</td>
                     <td className="whitespace-nowrap px-3 py-3">
                       <Button type="button" variant="ghost" size="icon" aria-label="Editar linha" onClick={() => startEdit(r)}>
                         <Pencil className="h-4 w-4" />
@@ -663,11 +666,14 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
                 <td className="whitespace-nowrap px-3 py-3">{brl(totals.gasto)}</td>
                 <td className="whitespace-nowrap px-3 py-3">{totals.temImposto ? brl(totals.imposto) : "—"}</td>
                 <td className="px-3 py-3">{intFmt(totals.cliques)}</td>
+                <td className="whitespace-nowrap px-3 py-3">{totals.cliques > 0 ? brl(totals.gasto / totals.cliques) : "—"}</td>
                 <td className="px-3 py-3">{intFmt(totals.visitas)}</td>
                 <td className="whitespace-nowrap px-3 py-3">{brl(totals.custoPorVisita)}</td>
                 <td className="px-3 py-3">{pctFmt(totals.ctrMedio)}</td>
                 <td className="px-3 py-3">{intFmt(totals.ic)}</td>
                 <td className="whitespace-nowrap px-3 py-3">{brl(totals.custoPorIc)}</td>
+                <td className="px-3 py-3">{intFmt(totals.compras)}</td>
+                <td className="whitespace-nowrap px-3 py-3">{totals.compras > 0 ? brl(totals.gasto / totals.compras) : "—"}</td>
                 <td />
               </tr>
             </tfoot>
