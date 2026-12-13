@@ -19,7 +19,7 @@ const str = (v: unknown, max = 300): string | null => {
   const s = v.trim().slice(0, max); return s ? s : null;
 };
 const num = (v: unknown): number | null => {
-  let n = typeof v === "string" ? Number(v.replace(/[^\d.,-]/g, "").replace(",", ".")) : (v as number);
+  const n = typeof v === "string" ? Number(v.replace(/[^\d.,-]/g, "").replace(",", ".")) : (v as number);
   if (typeof n !== "number" || !Number.isFinite(n) || n < 0) return null;
   return Math.round(n * 100) / 100;
 };
@@ -65,7 +65,7 @@ export function parseGenericWebhook(platform: string, body: unknown): HotmartEve
   const tracking = obj(deep(data, ["tracking", "utm", "utms", "metadata"]));
   const utm = (k: string) => str(tracking[k] ?? deep(data, [k, `tracking.${k}`]), 200);
   const sck = str(deep(data, ["sck", "tracking.source_sck", "src"]), 500);
-  let utms = { utm_source: utm("utm_source"), utm_medium: utm("utm_medium"),
+  const utms = { utm_source: utm("utm_source"), utm_medium: utm("utm_medium"),
     utm_campaign: utm("utm_campaign"), utm_content: utm("utm_content"), utm_term: utm("utm_term") };
   if (sck?.includes("=")) {
     const p = new URLSearchParams(sck.replace(/^\?/, ""));
