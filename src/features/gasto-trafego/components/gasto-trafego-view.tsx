@@ -57,6 +57,9 @@ const sum = (rows: TrafficRow[], pick: (r: TrafficRow) => number | null | undefi
   rows.reduce((acc, r) => acc + (pick(r) ?? 0), 0);
 const hasAny = (rows: TrafficRow[], pick: (r: TrafficRow) => number | null | undefined) =>
   rows.some((r) => pick(r) !== null && pick(r) !== undefined);
+/** Custo por IC = gasto ÷ IC (null/— quando IC é 0 ou não apurado). */
+const custoPorIc = (gasto: number | null | undefined, ic: number | null | undefined) =>
+  gasto === null || gasto === undefined || !ic ? null : gasto / ic;
 
 type Preset = "hoje" | "ontem" | "7d" | "30d" | "tudo" | "custom";
 
@@ -243,6 +246,7 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
       ic: sum(filtered, (r) => r.ic),
       compras: sum(filtered, (r) => r.compras),
       custoPorVisita: visitas > 0 ? gasto / visitas : null,
+      custoPorIc: custoPorIc(gasto, sum(filtered, (r) => r.ic)),
       ctrMedio: ctrRows.length ? ctrRows.reduce((a, r) => a + (r.ctr ?? 0), 0) / ctrRows.length : null,
       lucro: hasAny(filtered, (r) => r.faturamento) ? faturamento - custoTotal : null,
       roas: custoTotal > 0 && hasAny(filtered, (r) => r.faturamento) ? faturamento / custoTotal : null,
@@ -329,6 +333,7 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
     { label: "Custo por visita", value: totals.custoPorVisita ?? 0, format: () => brl(totals.custoPorVisita), cls: "from-fuchsia-500 to-pink-600" },
     { label: "CTR médio", value: totals.ctrMedio ?? 0, format: () => pctFmt(totals.ctrMedio), cls: "from-cyan-500 to-teal-600" },
     { label: "IC", value: totals.ic, format: (n) => intFmt(Math.round(n)), cls: "from-indigo-500 to-blue-700" },
+    { label: "Custo por IC", value: totals.custoPorIc ?? 0, format: () => brl(totals.custoPorIc), cls: "from-blue-500 to-indigo-700" },
     { label: "Compras", value: totals.compras, format: (n) => intFmt(Math.round(n)), cls: "from-emerald-500 to-green-600" },
     { label: "Faturamento", value: totals.faturamento, format: (n) => brl(n), cls: "from-green-500 to-emerald-700" },
     { label: "Lucro", value: totals.lucro ?? 0, format: () => brl(totals.lucro), cls: "from-lime-500 to-green-600" },
@@ -376,7 +381,7 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
                 {dateFmt(r.data)} · {r.produto}
                 {r.campanha ? ` · ${r.campanha}` : ""} · gasto {brl(r.gasto)}
                 {r.impostoMeta !== null && r.impostoMeta !== undefined ? ` · imposto Meta ${brl(r.impostoMeta)}` : ""}
-                {" "}· IC {intFmt(r.ic)} · compras {intFmt(r.compras)}
+                {" "}· IC {intFmt(r.ic)} · custo/IC {brl(custoPorIc(r.gasto, r.ic))} · compras {intFmt(r.compras)}
               </li>
             ))}
           </ul>
@@ -425,7 +430,7 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
           <Card
             key={c.label}
             className={`cascade card-lift bg-gradient-to-br p-4 text-white ${c.cls}`}
-            style={{ animationDelay: `${Math.min(idx, 11) * 55}ms` }}
+            style={{ animationDelay: `${Math.min(idx, 12) * 55}ms` }}
           >
             <p className="text-xs font-medium uppercase tracking-wide opacity-90">{c.label}</p>
             <p className="mt-1 text-xl font-bold">
@@ -455,10 +460,10 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
         />
       ) : (
         <Card className="overflow-x-auto p-0">
-          <table className="w-full min-w-[980px] text-sm">
+          <table className="w-full min-w-[1060px] text-sm">
             <thead>
               <tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
-                {["Data", "Produto / campanha", "Gasto", "Imposto Meta", "Cliques", "Visitas", "Custo/visita", "CTR", "IC", "Compras", "Faturamento", "Lucro", ""].map((h) => (
+                {["Data", "Produto / campanha", "Gasto", "Imposto Meta", "Cliques", "Visitas", "Custo/visita", "CTR", "IC", "Custo/IC", "Compras", "Faturamento", "Lucro", ""].map((h) => (
                   <th key={h} className="px-3 py-3 font-semibold">{h}</th>
                 ))}
               </tr>
@@ -482,6 +487,7 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
                     <td className="whitespace-nowrap px-3 py-3">{brl(r.custoPorVisita)}</td>
                     <td className="px-3 py-3">{pctFmt(r.ctr)}</td>
                     <td className="px-3 py-3">{intFmt(r.ic)}</td>
+                    <td className="whitespace-nowrap px-3 py-3">{brl(custoPorIc(r.gasto, r.ic))}</td>
                     <td className="px-3 py-3">{intFmt(r.compras)}</td>
                     <td className="whitespace-nowrap px-3 py-3">{brl(r.faturamento)}</td>
                     <td className={`whitespace-nowrap px-3 py-3 font-medium ${lucro !== null && lucro < 0 ? "text-destructive" : lucro !== null ? "text-success" : ""}`}>
@@ -509,6 +515,7 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
                 <td className="whitespace-nowrap px-3 py-3">{brl(totals.custoPorVisita)}</td>
                 <td className="px-3 py-3">{pctFmt(totals.ctrMedio)}</td>
                 <td className="px-3 py-3">{intFmt(totals.ic)}</td>
+                <td className="whitespace-nowrap px-3 py-3">{brl(totals.custoPorIc)}</td>
                 <td className="px-3 py-3">{intFmt(totals.compras)}</td>
                 <td className="whitespace-nowrap px-3 py-3">{brl(totals.faturamento)}</td>
                 <td className={`whitespace-nowrap px-3 py-3 ${totals.lucro !== null && totals.lucro < 0 ? "text-destructive" : totals.lucro !== null ? "text-success" : ""}`}>
@@ -521,7 +528,7 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
         </Card>
       )}
       <p className="text-xs text-muted-foreground">
-        Custo total = gasto + imposto do Meta. Lucro e ROAS já descontam o imposto quando ele está lançado.
+        Custo por IC = gasto ÷ IC (— quando IC é 0). Custo total = gasto + imposto do Meta. Lucro e ROAS já descontam o imposto quando ele está lançado.
       </p>
 
       {/* Adicionar / editar */}
