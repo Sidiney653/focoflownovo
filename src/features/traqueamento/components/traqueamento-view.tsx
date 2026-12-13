@@ -23,6 +23,7 @@ import { COTACAO_USD_BRL } from "@/lib/trafego/seed-mes-2026-12";
 import { UTM_SCRIPT, APPROVED_EVENTS, IC_EVENTS } from "@/lib/traqueamento/hotmart";
 import { FATIAS_PRESET, KIND_LABEL, classifyProduct, type ProductKind } from "@/lib/traqueamento/preset";
 import { PushActivate } from "./push-activate";
+import { MetaDashboard } from "./meta-dashboard";
 
 const WEBHOOK_URL = "https://focoflownovo.vercel.app/api/hotmart/webhook";
 type Level = "account" | "campaign" | "adset" | "ad";
@@ -408,124 +409,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
 
   // ---------- Meta ----------
   function renderMeta() {
-    return (
-      <div className="space-y-4">
-        <div className="flex flex-wrap gap-2">
-          {LEVELS.map((l) => (
-            <button key={l.key} type="button" onClick={() => setLevel(l.key)}
-              className={`flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-medium ${level === l.key ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted"}`}>
-              <l.icon className="h-4 w-4" />{l.label}
-            </button>
-          ))}
-          <span className={`ml-auto rounded-full px-2 py-1 text-xs font-semibold ${source === "meta" ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"}`}>
-            {source === "meta" ? "Meta ao vivo" : "Dados gravados — conecte o Meta"}
-          </span>
-          <Button size="sm" variant="secondary" onClick={() => setShowColumns((v) => !v)}>
-            <SlidersHorizontal className="mr-1 h-4 w-4" />Personalizar colunas
-          </Button>
-          <Button size="sm" onClick={loadMeta} disabled={metaLoading}>
-            <RefreshCw className={`mr-1 h-4 w-4 ${metaLoading ? "animate-spin" : ""}`} />Atualizar
-          </Button>
-        </div>
-
-        {showColumns && (
-          <Card className="flex flex-wrap gap-3 p-4">
-            {COLS.map((c) => {
-              const checked = visibleCols.length ? visibleCols.includes(c.key) : c.def;
-              return (
-                <label key={c.key} className="flex items-center gap-1.5 text-sm">
-                  <input type="checkbox" checked={checked} onChange={(e) => {
-                    const base = visibleCols.length ? visibleCols : COLS.filter((x) => x.def).map((x) => x.key);
-                    const next = e.target.checked ? [...base, c.key] : base.filter((k) => k !== c.key);
-                    setVisibleCols(next);
-                    try { localStorage.setItem("traq-colunas", JSON.stringify(next)); } catch { /* ok */ }
-                    savePrefs({ columns: next });
-                  }} />
-                  {c.label}
-                </label>
-              );
-            })}
-            <Button size="sm" variant="ghost" onClick={() => { setVisibleCols([]); try { localStorage.removeItem("traq-colunas"); } catch { /* ok */ } savePrefs({ columns: [] }); }}>
-              Restaurar padrão
-            </Button>
-          </Card>
-        )}
-
-        <Card className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="text-xs font-medium text-muted-foreground">Nome
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Filtrar por nome" className={`${selectCls} mt-1`} />
-          </label>
-          <label className="text-xs font-medium text-muted-foreground">Status
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={`${selectCls} mt-1`}>
-              <option value="ativo">Ativo</option><option value="todos">Todos</option>
-            </select>
-          </label>
-          <label className="text-xs font-medium text-muted-foreground">Conta de anúncio
-            <select value={account} onChange={(e) => setAccount(e.target.value)} className={`${selectCls} mt-1`}>
-              <option value="todas">Qualquer</option>
-              <option value="1666047994959738">CA 02 - BOLO FATIAS</option>
-              <option value="1933373371372136">CA 03 - KIDS ATIVIDADES - BR</option>
-            </select>
-          </label>
-          <label className="text-xs font-medium text-muted-foreground">Produto
-            <select value={product} onChange={(e) => setProduct(e.target.value)} className={`${selectCls} mt-1`}>
-              <option value="todos">Qualquer</option>
-              <option value="Rebanadas de Pastel PRO">Rebanadas de Pastel PRO</option>
-              <option value="Mundo de las Cápsulas">Mundo de las Cápsulas</option>
-            </select>
-          </label>
-        </Card>
-
-        <Card className="overflow-x-auto p-0">
-          <table className="w-full min-w-[1100px] border-collapse">
-            <thead className="border-b bg-muted/40"><tr>
-              <th className={th}>Status</th><th className={th}>{LEVEL_NAME[level]}</th>
-              {activeCols.map((c) => <th key={c.key} className={th}>{c.label}</th>)}
-            </tr></thead>
-            <tbody>
-              {rows.map((r) => {
-                const isActive = r.status === "ACTIVE" || r.effectiveStatus === "ACTIVE";
-                return (
-                  <tr key={r.id} className="border-b last:border-0 hover:bg-muted/30">
-                    <td className={td}>
-                      {level === "account" ? <span className="text-muted-foreground">—</span> : (
-                        <button type="button" role="switch" aria-checked={isActive}
-                          aria-label={`${isActive ? "Desligar" : "Ligar"} ${r.name} no Facebook`}
-                          disabled={toggling === r.id} onClick={() => toggle(r)}
-                          title={isActive ? "Ativo no Facebook — toque para desligar" : "Pausado — toque para ligar"}
-                          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${isActive ? "bg-primary" : "bg-muted-foreground/30"}`}>
-                          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${isActive ? "left-[22px]" : "left-0.5"}`} />
-                        </button>
-                      )}
-                    </td>
-                    <td className={`${td} max-w-[260px]`}>
-                      <div className="truncate font-medium" title={r.name}>{r.name}</div>
-                      <div className="truncate text-xs text-muted-foreground">{r.product}{level === "ad" && r.campaignName ? ` · ${r.campaignName}` : ""}</div>
-                    </td>
-                    {activeCols.map((c) => <td key={c.key} className={td}>{c.render(r)}</td>)}
-                  </tr>
-                );
-              })}
-              {rows.length === 0 && (
-                <tr><td colSpan={2 + activeCols.length} className="px-3 py-8 text-center text-sm text-muted-foreground">
-                  {metaLoading ? "Carregando…" : source === "fallback" && (level === "adset" || level === "ad")
-                    ? "Sem dados gravados neste nível. Conecte o Meta em Integrações para ver ao vivo com liga/desliga no Facebook."
-                    : "Nada neste filtro/período."}
-                </td></tr>
-              )}
-            </tbody>
-            {rows.length > 0 && (
-              <tfoot className="border-t-2 bg-muted/40 font-semibold"><tr>
-                <td className={td}>—</td>
-                <td className={td}>{rows.length} {LEVEL_NAME[level].toLowerCase()}(s)</td>
-                {activeCols.map((c) => <td key={c.key} className={td}>{c.total ? c.total(rows) : "—"}</td>)}
-              </tr></tfoot>
-            )}
-          </table>
-        </Card>
-        <p className="text-xs text-muted-foreground">Desligar aqui desliga no Facebook na hora (com o Meta conectado). Vendas/IC/faturamento vêm do webhook da Hotmart por UTM, incluindo order bumps.</p>
-      </div>
-    );
+    return <MetaDashboard taxRate={taxRate} onToken={setTokenConfigured} />;
   }
 
   // ---------- UTMs ----------
