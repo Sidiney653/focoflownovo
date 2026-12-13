@@ -19,8 +19,8 @@ export async function POST() {
   const admin = createAdminClient();
   if (!admin) return NextResponse.json({ ok: false, error: "Falta SUPABASE_SERVICE_ROLE_KEY na Vercel." }, { status: 503 });
   const result = await sendPushToWorkspace(admin, membership.workspace_id as string, {
-    title: "FocoFlow · teste 🔔",
-    body: "Push funcionando! Cada venda aprovada vai chegar aqui no celular.",
+    title: "Venda Aprovada",
+    body: "R$ 0,00 (teste)",
     url: "/traqueamento",
     tag: "focoflow-teste",
   });
