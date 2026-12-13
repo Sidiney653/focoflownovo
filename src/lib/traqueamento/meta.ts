@@ -39,6 +39,11 @@ export interface InsightRow {
   budget: number | null; // orçamento diário BRL (null = CBO/desconhecido)
   refunded: number;
   chargebacks: number;
+  campaignId: string | null; adsetId: string | null;
+  frequency: number; reach: number;
+  videoViews: number; videoThruplay: number; videoP50: number; videoP75: number; videoP100: number;
+  leads: number; conversations: number; fbSales: number; rejected: number;
+  createdTime: string | null; bidCap: number | null; spendLimit: number | null;
 }
 
 export const metaToken = () => process.env.META_ACCESS_TOKEN || null;
@@ -70,6 +75,20 @@ export async function graphPostStatus(id: string, status: "ACTIVE" | "PAUSED"): 
   }
 }
 
+export async function graphPost(id: string, fields: Record<string,string>): Promise<Record<string,unknown>> {
+  const token = metaToken(); if (!token) throw new Error("META_ACCESS_TOKEN não configurado");
+  const body = new URLSearchParams({...fields, access_token: token});
+  const res = await fetch(`${GRAPH}/${id}`, { method:"POST", body, cache:"no-store" });
+  const json = (await res.json().catch(()=>({}))) as Record<string,unknown>;
+  if (!res.ok || json.success===false) { const e=(json.error??{}) as Record<string,unknown>; throw new Error(typeof e.message==="string"?e.message:`Meta API ${res.status}`); }
+  return json;
+}
+export async function graphDelete(id: string): Promise<void> {
+  const token = metaToken(); if (!token) throw new Error("META_ACCESS_TOKEN não configurado");
+  const res = await fetch(`${GRAPH}/${id}?access_token=${encodeURIComponent(token)}`, { method:"DELETE", cache:"no-store" });
+  const json = (await res.json().catch(()=>({}))) as Record<string,unknown>;
+  if (!res.ok || json.success===false) { const e=(json.error??{}) as Record<string,unknown>; throw new Error(typeof e.message==="string"?e.message:`Meta API ${res.status}`); }
+}
 const num = (v: unknown) => {
   const n = typeof v === "string" ? Number(v) : (v as number);
   return typeof n === "number" && Number.isFinite(n) ? n : 0;
@@ -86,33 +105,49 @@ function actionValue(actions: unknown, types: string[]): number {
 
 const PRESETS: Record<string, string> = {
   hoje: "today", ontem: "yesterday", "7d": "last_7d", "30d": "last_30d",
+  maximo: "maximum", esse_mes: "this_month", mes_passado: "last_month",
 };
+export function timeRangeParam(period: string, from?: string|null, to?: string|null): Record<string,string> {
+  if (period==="personalizado" && from && to) return { time_range: JSON.stringify({since:from.slice(0,10),until:to.slice(0,10)}) };
+  return { date_preset: PRESETS[period] ?? "today" };
+}
 
 /** Insights + status de um nível, nas contas pedidas. */
-export async function fetchMetaRows(level: MetaLevel, period: string, accountIds: string[]): Promise<InsightRow[]> {
-  const preset = PRESETS[period] ?? "today";
+export async function fetchMetaRows(level: MetaLevel, period: string, accountIds: string[], from?: string|null, to?: string|null): Promise<InsightRow[]> {
   const rows: InsightRow[] = [];
   for (const account of META_ACCOUNTS.filter((a) => accountIds.includes(a.id))) {
     const act = `act_${account.id}`;
     const fields = [
-      "spend", "impressions", "inline_link_clicks", "inline_link_click_ctr", "actions",
+      "spend", "impressions", "reach", "frequency", "inline_link_clicks", "inline_link_click_ctr", "actions",
+      "video_thruplay_watched_actions", "video_p50_watched_actions", "video_p75_watched_actions", "video_p100_watched_actions",
       ...(level === "campaign" ? ["campaign_id", "campaign_name"] : []),
       ...(level === "adset" ? ["campaign_id", "campaign_name", "adset_id", "adset_name"] : []),
       ...(level === "ad" ? ["campaign_id", "campaign_name", "adset_id", "adset_name", "ad_id", "ad_name"] : []),
     ].join(",");
-    const insights = await graphGet(`${act}/insights`, {
-      level, fields, date_preset: preset, limit: "500",
-    });
+    let insights: Record<string,unknown>;
+    try { insights = await graphGet(`${act}/insights`, { level, fields, ...timeRangeParam(period,from,to), limit: "500" }); }
+    catch { insights = await graphGet(`${act}/insights`, { level, fields: fields.split(",").filter(f=>!f.startsWith("video_")).join(","), ...timeRangeParam(period,from,to), limit: "500" }); }
     const data = Array.isArray(insights.data) ? (insights.data as Record<string, unknown>[]) : [];
 
     // Status real dos objetos (insights não traz status).
-    const statusById = new Map<string, { status: string; effective: string; budget: number | null }>();
+    type ObjInfo = { name:string; status:string; effective:string; budget:number|null; campaignId:string|null; adsetId:string|null; campaignName:string|null; adsetName:string|null; createdTime:string|null; bidCap:number|null; spendLimit:number|null };
+    const statusById = new Map<string, ObjInfo>();
     if (level !== "account") {
       const edge = level === "campaign" ? "campaigns" : level === "adset" ? "adsets" : "ads";
-      const objs = await graphGet(`${act}/${edge}`, { fields: "id,status,effective_status,daily_budget,lifetime_budget", limit: "500" });
+      const objFields = level==="campaign" ? "id,name,status,effective_status,daily_budget,lifetime_budget,spend_cap,created_time"
+        : level==="adset" ? "id,name,status,effective_status,daily_budget,lifetime_budget,campaign_id,bid_amount,daily_min_spend_target,daily_spend_cap,created_time"
+        : "id,name,status,effective_status,campaign_id,adset_id,created_time";
+      let objs: Record<string,unknown>;
+      try { objs = await graphGet(`${act}/${edge}`, { fields: objFields, limit: "500" }); }
+      catch { objs = await graphGet(`${act}/${edge}`, { fields: "id,name,status,effective_status,daily_budget,lifetime_budget,created_time", limit: "500" }); }
       for (const o of (Array.isArray(objs.data) ? objs.data : []) as Record<string, unknown>[]) {
         const db = num(o.daily_budget);
-      statusById.set(String(o.id), { status: String(o.status ?? ""), effective: String(o.effective_status ?? ""), budget: db > 0 ? db / 100 : null });
+        statusById.set(String(o.id), { name:String(o.name??""), status:String(o.status??""), effective:String(o.effective_status??""),
+          budget: db>0?db/100:null, campaignId:o.campaign_id?String(o.campaign_id):(level==="campaign"?String(o.id):null),
+          adsetId:o.adset_id?String(o.adset_id):(level==="adset"?String(o.id):null), campaignName:null, adsetName:null,
+          createdTime: typeof o.created_time==="string"?o.created_time:null,
+          bidCap: num(o.bid_amount)>0?num(o.bid_amount)/100:null,
+          spendLimit: num(o.spend_cap||o.daily_spend_cap)>0?num(o.spend_cap||o.daily_spend_cap)/100:null });
       }
     }
 
@@ -142,12 +177,33 @@ export async function fetchMetaRows(level: MetaLevel, period: string, accountIds
         campaignName: typeof d.campaign_name === "string" ? d.campaign_name : null,
         adsetName: typeof d.adset_name === "string" ? d.adset_name : null,
         spend: num(d.spend),
-        impressions: num(d.impressions),
+        impressions: num(d.impressions), frequency: num(d.frequency), reach: num(d.reach),
+        campaignId: d.campaign_id?String(d.campaign_id):st?.campaignId??null,
+        adsetId: d.adset_id?String(d.adset_id):st?.adsetId??null,
+        videoViews: actionValue(d.actions,["video_view"]),
+        videoThruplay: actionValue(d.video_thruplay_watched_actions,["video_view"]),
+        videoP50: actionValue(d.video_p50_watched_actions,["video_view"]),
+        videoP75: actionValue(d.video_p75_watched_actions,["video_view"]),
+        videoP100: actionValue(d.video_p100_watched_actions,["video_view"]),
+        leads: actionValue(d.actions,["lead","onsite_conversion.lead_grouped"]),
+        conversations: actionValue(d.actions,["onsite_conversion.messaging_conversation_started_7d"]),
+        fbSales: actionValue(d.actions,["purchase","offsite_conversion.fb_pixel_purchase","omni_purchase"]),
+        rejected: 0, createdTime: st?.createdTime??null, bidCap: st?.bidCap??null, spendLimit: st?.spendLimit??null,
         clicks: num(d.inline_link_clicks),
         ctr: num(d.inline_link_click_ctr),
         pageViews: actionValue(d.actions, ["landing_page_view"]),
         ic: 0, sales: 0, pending: 0, revenue: 0, budget: st?.budget ?? null, refunded: 0, chargebacks: 0, // Hotmart entra no merge
       });
+    }
+    if (level !== "account") {
+      const seen = new Set(rows.filter(r=>r.accountId===account.id).map(r=>r.id));
+      for (const [oid, info] of statusById) {
+        if (seen.has(oid)) continue;
+        rows.push({ ...blank(oid, info.name || oid, account.name, account.product), accountId: account.id,
+          status: info.status||null, effectiveStatus: info.effective||null, budget: info.budget,
+          campaignId: info.campaignId, adsetId: info.adsetId, createdTime: info.createdTime,
+          bidCap: info.bidCap, spendLimit: info.spendLimit });
+      }
     }
   }
   return rows;
@@ -174,5 +230,8 @@ export function blank(id: string, name: string, accountName: string, product: st
     status: null, effectiveStatus: null, campaignName: null, adsetName: null,
     spend: 0, impressions: 0, clicks: 0, ctr: 0, pageViews: 0,
     ic: 0, sales: 0, pending: 0, revenue: 0, budget: null, refunded: 0, chargebacks: 0,
+    campaignId: null, adsetId: null, frequency: 0, reach: 0, videoViews: 0, videoThruplay: 0,
+    videoP50: 0, videoP75: 0, videoP100: 0, leads: 0, conversations: 0, fbSales: 0, rejected: 0,
+    createdTime: null, bidCap: null, spendLimit: null,
   };
 }
