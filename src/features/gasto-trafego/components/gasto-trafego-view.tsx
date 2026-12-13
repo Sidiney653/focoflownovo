@@ -532,30 +532,48 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
         </div>
       </Card>
 
-      {/* Subtotal por produto */}
+      {/* Resumo por produto: lista horizontal, visual diferente dos cards de campanha */}
       {porProduto.length > 0 && (
-        <Card className="p-4">
-          <p className="font-semibold">Resumo por produto{produtoFiltro !== "todos" ? `: ${produtoFiltro}` : ""}</p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            {porProduto.map((p) => (
-              <div key={p.produto} className="rounded-xl border bg-secondary/30 p-3">
-                <p className="text-base font-bold">{p.produto}</p>
-                <p className="text-xs text-muted-foreground">{p.linhas} linha(s) no período</p>
-                <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
-                  <div className="flex justify-between"><dt className="text-muted-foreground">Gasto</dt><dd className="font-semibold">{brl(p.gasto)}</dd></div>
-                  <div className="flex justify-between"><dt className="text-muted-foreground">Imposto Meta</dt><dd className="font-semibold">{p.temImposto ? brl(p.imposto) : "—"}</dd></div>
-                  <div className="flex justify-between"><dt className="text-muted-foreground">Cliques</dt><dd className="font-semibold">{intFmt(p.cliques)}</dd></div>
-                  <div className="flex justify-between"><dt className="text-muted-foreground">Visitas</dt><dd className="font-semibold">{intFmt(p.visitas)}</dd></div>
-                  <div className="flex justify-between"><dt className="text-muted-foreground">IC</dt><dd className="font-semibold">{intFmt(p.ic)}</dd></div>
-                  <div className="flex justify-between"><dt className="text-muted-foreground">Custo/IC</dt><dd className="font-semibold">{brl(p.custoPorIc)}</dd></div>
-                  <div className="flex justify-between"><dt className="text-muted-foreground">Vendas Hotmart</dt><dd className="font-semibold">{intFmt(p.vendas)}</dd></div>
-                  <div className="flex justify-between"><dt className="text-muted-foreground">Faturamento US$</dt><dd className="font-semibold">US$ {p.usd.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</dd></div>
-                  <div className="flex justify-between"><dt className="text-muted-foreground">Faturamento R$</dt><dd className="font-semibold">≈ {brl(p.brl)}</dd></div>
-                </dl>
-              </div>
-            ))}
+        <section className="overflow-hidden rounded-2xl border-2 border-primary/30 bg-card">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 bg-primary/10 px-4 py-3">
+            <p className="text-lg font-extrabold tracking-tight">Resumo por produto{produtoFiltro !== "todos" ? `: ${produtoFiltro}` : ""}</p>
+            <p className="text-xs text-muted-foreground">Vendas Hotmart em US$ e R$ · lucro = faturamento R$ − gasto com imposto</p>
           </div>
-        </Card>
+          <div className="hidden grid-cols-[minmax(180px,2fr)_repeat(5,minmax(90px,1fr))] gap-3 border-b px-4 py-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground md:grid">
+            <span>Produto</span><span className="text-right">Vendas</span><span className="text-right">Faturamento</span><span className="text-right">Gasto + imposto</span><span className="text-right">IC · Custo/IC</span><span className="text-right">Lucro</span>
+          </div>
+          <ul className="divide-y">
+            {porProduto.map((p, i) => {
+              const custo = p.gasto + (p.temImposto ? p.imposto : 0);
+              const lucro = p.brl - custo;
+              const maxBase = Math.max(...porProduto.map((x) => Math.max(x.brl, x.gasto + (x.temImposto ? x.imposto : 0))), 1);
+              const cores = ["bg-orange-500","bg-emerald-500","bg-sky-500","bg-violet-500","bg-rose-500","bg-amber-500","bg-teal-500","bg-indigo-500"];
+              return (
+                <li key={p.produto} className="px-4 py-3">
+                  <div className="grid items-center gap-3 md:grid-cols-[minmax(180px,2fr)_repeat(5,minmax(90px,1fr))]">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-base font-extrabold text-white ${cores[i % cores.length]}`}>{p.produto.trim().charAt(0).toUpperCase()}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate font-bold">{p.produto}</span>
+                        <span className="block text-xs text-muted-foreground">{p.linhas} linha(s) · {intFmt(p.cliques)} cliques · {intFmt(p.visitas)} visitas</span>
+                      </span>
+                    </div>
+                    <span className="flex justify-between md:block md:text-right"><span className="text-xs text-muted-foreground md:hidden">Vendas</span><b>{intFmt(p.vendas)}</b></span>
+                    <span className="flex justify-between md:block md:text-right"><span className="text-xs text-muted-foreground md:hidden">Faturamento</span><span><b>US$ {p.usd.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</b><span className="block text-xs text-muted-foreground">≈ {brl(p.brl)}</span></span></span>
+                    <span className="flex justify-between md:block md:text-right"><span className="text-xs text-muted-foreground md:hidden">Gasto + imposto</span><b>{brl(custo)}</b></span>
+                    <span className="flex justify-between md:block md:text-right"><span className="text-xs text-muted-foreground md:hidden">IC · Custo/IC</span><span><b>{intFmt(p.ic)}</b><span className="block text-xs text-muted-foreground">{brl(p.custoPorIc)}</span></span></span>
+                    <span className={`flex justify-between md:block md:text-right ${lucro < 0 ? "text-destructive" : "text-success"}`}><span className="text-xs text-muted-foreground md:hidden">Lucro</span><b>≈ {brl(lucro)}</b></span>
+                  </div>
+                  <div className="mt-2 space-y-1 pl-[52px]" aria-hidden>
+                    <div className="h-1.5 rounded-full bg-secondary"><div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${Math.min(100, (p.brl / maxBase) * 100)}%` }} /></div>
+                    <div className="h-1.5 rounded-full bg-secondary"><div className="h-full rounded-full bg-orange-500 transition-all" style={{ width: `${Math.min(100, (custo / maxBase) * 100)}%` }} /></div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="px-4 py-2 text-[11px] text-muted-foreground"><span className="font-bold text-emerald-600">■</span> faturamento R$ &nbsp;<span className="font-bold text-orange-500">■</span> gasto + imposto · cotação R$ {COTACAO_USD_BRL.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}/US$</p>
+        </section>
       )}
 
       {/* Hotmart do período filtrado + lucro cruzando com o gasto do período */}
