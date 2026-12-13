@@ -112,13 +112,13 @@ export async function POST(request: NextRequest) {
   const pushKind = !event.is_test && event.event_type === "PURCHASE_APPROVED"
     ? "sale" as const : null;
   if (pushKind) {
-    // Formato pedido: só "Venda Aprovada" + valor em R$ (converte USD
+    // Formato pedido: só "Venda Aprovada!" + valor em R$ (converte USD
     // pela cotação rotulada COTACAO_USD_BRL). Sem produto, sem US$.
     const value = event.value ?? 0;
     const brl = event.currency === "USD" ? value * COTACAO_USD_BRL : value;
     await sendPushToWorkspace(admin, workspace.id, {
-      title: "Venda Aprovada",
-      body: `R$ ${brl.toFixed(2).replace(".", ",")}`,
+      title: "Venda Aprovada!",
+      body: `Valor: R$ ${brl.toFixed(2).replace(".", ",")}`,
       url: "/traqueamento",
       tag: `hotmart-${event.transaction}`,
     }, pushKind);
