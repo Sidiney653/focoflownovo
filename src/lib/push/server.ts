@@ -66,7 +66,7 @@ export async function sendPushToWorkspace(
     if (!subs?.length) return { sent: 0, failed: 0, skipped: "sem-aparelhos" };
 
     webpush.setVapidDetails(VAPID_SUBJECT, vapid.publicKey, vapid.privateKey);
-    const message = JSON.stringify({ url: "/traqueamento", ...payload });
+    const message = JSON.stringify({ url: "/traqueamento", icon: "https://focoflownovo.vercel.app/api/push/icon?v=3", badge: "https://focoflownovo.vercel.app/api/push/badge?v=3", ...payload });
     let sent = 0; let failed = 0;
     await Promise.all(subs.map(async (sub) => {
       try {
