@@ -32,6 +32,9 @@ function periodRange(period: string): { from: string; to: string } {
   if (period === "ontem") { const y = shift(today, -1); return { from: y, to: y }; }
   if (period === "7d") return { from: shift(today, -6), to: today };
   if (period === "30d") return { from: shift(today, -29), to: today };
+  if (period === "maximo") return { from: "2020-01-01", to: today };
+  if (period === "esse_mes") return { from: today.slice(0,8)+"01", to: today };
+  if (period === "mes_passado") { const first = today.slice(0,8)+"01"; const lastPrev = shift(first,-1); return { from: lastPrev.slice(0,8)+"01", to: lastPrev }; }
   return { from: today, to: today };
 }
 
@@ -47,10 +50,12 @@ export async function GET(request: NextRequest) {
 
   const q = request.nextUrl.searchParams;
   const level = (LEVELS.includes(q.get("level") as MetaLevel) ? q.get("level") : "campaign") as MetaLevel;
-  const period = ["hoje", "ontem", "7d", "30d"].includes(q.get("period") ?? "") ? q.get("period")! : "hoje";
-  const accountParam = q.get("account") ?? "todas";
-  const accountIds = accountParam === "todas" ? META_ACCOUNTS.map((a) => a.id) : [accountParam];
-  const { from, to } = periodRange(period);
+  const period = ["hoje","ontem","7d","30d","maximo","esse_mes","mes_passado","personalizado"].includes(q.get("period") ?? "") ? q.get("period")! : "hoje";
+  const accountsParam = q.get("accounts") ?? q.get("account") ?? "todas";
+  const accountIds = accountsParam === "todas" ? META_ACCOUNTS.map((a) => a.id) : accountsParam.split(",").filter(Boolean);
+  const customFrom = q.get("from"); const customTo = q.get("to");
+  const { from, to } = period==="personalizado" && customFrom && customTo
+    ? { from: customFrom.slice(0,10), to: customTo.slice(0,10) } : periodRange(period);
 
   let rows: InsightRow[] = [];
   let source: "meta" | "fallback" = "fallback";
@@ -58,7 +63,7 @@ export async function GET(request: NextRequest) {
 
   if (metaToken()) {
     try {
-      rows = await fetchMetaRows(level, period, accountIds);
+      rows = await fetchMetaRows(level, period, accountIds, customFrom, customTo);
       source = "meta";
     } catch (e) {
       metaError = e instanceof Error ? e.message : "Erro no Meta";
@@ -135,12 +140,14 @@ export async function GET(request: NextRequest) {
 
   // Filtros nome/produto/status
   const nameQ = norm(q.get("name") ?? "");
-  const productQ = q.get("product") ?? "todos";
+  const productsQ = (q.get("products") ?? q.get("product") ?? "todos").split(",").filter(Boolean);
   const statusQ = q.get("status") ?? "todos";
   rows = rows.filter((r) =>
     (!nameQ || norm(r.name).includes(nameQ)) &&
-    (productQ === "todos" || r.product === productQ) &&
-    (statusQ !== "ativo" || r.status === "ACTIVE" || r.effectiveStatus === "ACTIVE" || r.status === null),
+    (productsQ.includes("todos") || productsQ.includes(r.product)) &&
+    (statusQ === "todos" || r.status === null ||
+      (statusQ === "ativo" && (r.status === "ACTIVE" || r.effectiveStatus === "ACTIVE")) ||
+      (statusQ === "desativado" && r.status !== "ACTIVE" && r.effectiveStatus !== "ACTIVE")),
   );
   rows.sort((a, b) => b.spend - a.spend);
 
