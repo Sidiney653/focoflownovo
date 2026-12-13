@@ -16,6 +16,7 @@ export interface Offer {
   price: string | null;
   origin: OfferOrigin;
   link: string;
+  facebookProfileUrl: string;
   salesLink: string;
   videoUrl: string;
   adCount: number;
@@ -29,7 +30,17 @@ export interface Offer {
 }
 
 const OFFER_SELECT =
+  "id, workspace_id, name, price, origin, link, facebook_profile_url, sales_link, video_url, ad_count, ads_started_on, created_at, approved, check_status, last_checked_at, last_check_error, offer_observations(observed_on, ad_count)";
+// Antes da migração 0025 rodar, a coluna facebook_profile_url não existe:
+// nesse caso lê sem ela e deriva o perfil do link da Biblioteca.
+const OFFER_SELECT_LEGACY =
   "id, workspace_id, name, price, origin, link, sales_link, video_url, ad_count, ads_started_on, created_at, approved, check_status, last_checked_at, last_check_error, offer_observations(observed_on, ad_count)";
+
+/** Perfil do anunciante a partir do view_all_page_id do link da Biblioteca. */
+export function facebookProfileFromLibraryLink(link: string): string {
+  const id = link.match(/view_all_page_id=(\d+)/)?.[1];
+  return id ? `https://www.facebook.com/profile.php?id=${id}` : "";
+}
 
 type OfferRow = {
   id: string;
@@ -38,6 +49,7 @@ type OfferRow = {
   price: string | null;
   origin: OfferOrigin;
   link: string;
+  facebook_profile_url?: string | null;
   sales_link: string;
   video_url: string;
   ad_count: number;
@@ -58,6 +70,7 @@ export function mapOfferRow(row: OfferRow): Offer {
     price: row.price,
     origin: row.origin,
     link: row.link ?? "",
+    facebookProfileUrl: row.facebook_profile_url || facebookProfileFromLibraryLink(row.link ?? ""),
     salesLink: row.sales_link ?? "",
     videoUrl: row.video_url ?? "",
     adCount: row.ad_count,
@@ -75,21 +88,35 @@ export function mapOfferRow(row: OfferRow): Offer {
 
 /** Ofertas do workspace (RLS aplica as regras de membro). Fonte da verdade: Supabase. */
 export async function listOffers(supabase: SupabaseClient, workspaceId: string): Promise<Offer[]> {
-  const { data, error } = await supabase
+  let { data, error }: { data: unknown; error: { message: string } | null } = await supabase
     .from("offers")
     .select(OFFER_SELECT)
     .eq("workspace_id", workspaceId)
     .order("created_at", { ascending: false });
+  if (error) {
+    ({ data, error } = await supabase
+      .from("offers")
+      .select(OFFER_SELECT_LEGACY)
+      .eq("workspace_id", workspaceId)
+      .order("created_at", { ascending: false }));
+  }
   if (error) throw error;
   return ((data ?? []) as unknown as OfferRow[]).map(mapOfferRow);
 }
 
 export async function getOffer(supabase: SupabaseClient, offerId: string): Promise<Offer | null> {
-  const { data, error } = await supabase
+  let { data, error }: { data: unknown; error: { message: string } | null } = await supabase
     .from("offers")
     .select(OFFER_SELECT)
     .eq("id", offerId)
     .maybeSingle();
+  if (error) {
+    ({ data, error } = await supabase
+      .from("offers")
+      .select(OFFER_SELECT_LEGACY)
+      .eq("id", offerId)
+      .maybeSingle());
+  }
   if (error) throw error;
   return data ? mapOfferRow(data as unknown as OfferRow) : null;
 }
