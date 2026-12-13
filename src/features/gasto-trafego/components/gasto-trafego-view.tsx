@@ -1,0 +1,601 @@
+"use client";
+
+// Gasto em tráfego infoproduto: relatórios que o Muse manda (Utmify)
+// gravados no Supabase (tabela traffic_reports), por data, produto e
+// campanha, com filtro de data e totais do período. Se a tabela ainda
+// não existir (SQL pendente), salva neste aparelho, avisa na tela e
+// sobe sozinho para a nuvem quando a tabela aparecer.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  CalendarDays, Cloud, CloudOff, Download, Megaphone, Pencil, Plus, Trash2, X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { CountUp } from "@/components/shared/count-up";
+import { EmptyState } from "@/components/shared/empty-state";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { createClient } from "@/lib/supabase/client";
+import {
+  decodeTrafficImportCode, sanitizeTrafficRow, toDbRow, type TrafficRowInput,
+} from "@/lib/trafego/import-code";
+
+interface TrafficRow extends TrafficRowInput {
+  id: string;
+}
+
+const STORAGE_KEY = "focoflow-gasto-trafego";
+
+interface Props {
+  workspaceId: string;
+  userId: string;
+}
+
+/** Hoje em America/Sao_Paulo, yyyy-MM-dd. */
+function todaySP(offsetDays = 0): string {
+  const d = new Date(Date.now() + offsetDays * 86400000);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d);
+}
+
+const brl = (n: number | null | undefined) =>
+  n === null || n === undefined
+    ? "—"
+    : n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const intFmt = (n: number | null | undefined) =>
+  n === null || n === undefined ? "—" : n.toLocaleString("pt-BR");
+const pctFmt = (n: number | null | undefined) =>
+  n === null || n === undefined ? "—" : `${n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+const dateFmt = (key: string) => {
+  const [y, m, d] = key.split("-");
+  return `${d}/${m}/${y}`;
+};
+
+const sum = (rows: TrafficRow[], pick: (r: TrafficRow) => number | null | undefined) =>
+  rows.reduce((acc, r) => acc + (pick(r) ?? 0), 0);
+const hasAny = (rows: TrafficRow[], pick: (r: TrafficRow) => number | null | undefined) =>
+  rows.some((r) => pick(r) !== null && pick(r) !== undefined);
+
+type Preset = "hoje" | "ontem" | "7d" | "30d" | "tudo" | "custom";
+
+const EMPTY_FORM = {
+  data: "", produto: "", campanha: "", gasto: "", impostoMeta: "", cliques: "",
+  visitas: "", ctr: "", ic: "", compras: "", faturamento: "", notas: "",
+};
+
+export function GastoTrafegoView({ workspaceId, userId }: Props) {
+  const [rows, setRows] = useState<TrafficRow[]>([]);
+  const [cloud, setCloud] = useState<boolean | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [preset, setPreset] = useState<Preset>("hoje");
+  const [from, setFrom] = useState(todaySP());
+  const [to, setTo] = useState(todaySP());
+  const [pendingImport, setPendingImport] = useState<TrafficRowInput[] | null>(null);
+  const [importText, setImportText] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({ ...EMPTY_FORM, data: todaySP() });
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const formRef = useRef<HTMLDivElement>(null);
+
+  const loadLocal = useCallback((): TrafficRow[] => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as TrafficRow[];
+      return Array.isArray(parsed) ? parsed.filter((r) => r && r.id && r.data && r.produto) : [];
+    } catch {
+      return [];
+    }
+  }, []);
+
+  const persistLocal = useCallback((next: TrafficRow[]) => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      /* segue sem travar */
+    }
+  }, []);
+
+  const load = useCallback(async () => {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("traffic_reports")
+      .select("*")
+      .eq("workspace_id", workspaceId)
+      .order("report_date", { ascending: false })
+      .order("created_at", { ascending: false });
+    if (error) {
+      setCloud(false);
+      setRows(loadLocal());
+      setLoading(false);
+      return;
+    }
+    setCloud(true);
+    let list: TrafficRow[] = ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+      id: String(r.id),
+      data: String(r.report_date),
+      produto: String(r.product),
+      campanha: (r.campaign as string) || undefined,
+      conta: (r.ad_account as string) || undefined,
+      gasto: r.spend === null ? null : Number(r.spend),
+      impostoMeta: r.meta_tax === null ? null : Number(r.meta_tax),
+      cliques: r.clicks === null ? null : Number(r.clicks),
+      visitas: r.page_views === null ? null : Number(r.page_views),
+      custoPorVisita: r.cost_per_view === null ? null : Number(r.cost_per_view),
+      ctr: r.ctr === null ? null : Number(r.ctr),
+      ic: r.ic === null ? null : Number(r.ic),
+      compras: r.purchases === null ? null : Number(r.purchases),
+      faturamento: r.revenue === null ? null : Number(r.revenue),
+      moeda: (r.currency as string) || "BRL",
+      notas: (r.notes as string) || undefined,
+    }));
+    // Sobe o que ficou só neste aparelho enquanto o SQL não tinha rodado.
+    const localOnly = loadLocal().filter(
+      (l) => !list.some((c) => c.data === l.data && c.produto === l.produto && (c.campanha ?? "") === (l.campanha ?? "")),
+    );
+    if (localOnly.length) {
+      const { error: upError } = await supabase.from("traffic_reports").upsert(
+        localOnly.map((l) => toDbRow(l, workspaceId, userId, "muse")),
+        { onConflict: "workspace_id,report_date,product,campaign" },
+      );
+      if (!upError) {
+        persistLocal([]);
+        toast.success("Relatórios deste aparelho foram enviados para a nuvem.");
+        const again = await supabase
+          .from("traffic_reports").select("id").eq("workspace_id", workspaceId).limit(1);
+        if (!again.error) list = [...localOnly, ...list];
+      }
+    }
+    setRows(list);
+    setLoading(false);
+  }, [workspaceId, userId, loadLocal, persistLocal]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // Link de importação do Muse (?importar=...)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("importar");
+    if (!code) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    const payload = decodeTrafficImportCode(code);
+    if (payload) setPendingImport(payload.linhas);
+    else toast.error("O link de importação não é válido.");
+  }, []);
+
+  async function saveRows(inputs: TrafficRowInput[], source: "muse" | "manual"): Promise<boolean> {
+    if (cloud) {
+      const { error } = await createClient().from("traffic_reports").upsert(
+        inputs.map((r) => toDbRow(r, workspaceId, userId, source)),
+        { onConflict: "workspace_id,report_date,product,campaign" },
+      );
+      if (error) {
+        toast.error("Não consegui salvar na nuvem. Tenta de novo.");
+        return false;
+      }
+      await load();
+      return true;
+    }
+    const next = [...rows];
+    for (const input of inputs) {
+      const idx = next.findIndex(
+        (r) => r.data === input.data && r.produto === input.produto && (r.campanha ?? "") === (input.campanha ?? ""),
+      );
+      if (idx >= 0) next[idx] = { ...next[idx], ...input };
+      else next.unshift({ ...input, id: crypto.randomUUID() });
+    }
+    persistLocal(next);
+    setRows(next);
+    return true;
+  }
+
+  async function confirmImport() {
+    if (!pendingImport || importing) return;
+    setImporting(true);
+    try {
+      if (await saveRows(pendingImport, "muse")) {
+        toast.success("Relatório adicionado.");
+        setPendingImport(null);
+        const dates = pendingImport.map((r) => r.data).sort();
+        setPreset("custom");
+        setFrom(dates[0]);
+        setTo(dates[dates.length - 1]);
+      }
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  function applyPreset(p: Preset) {
+    setPreset(p);
+    if (p === "hoje") { setFrom(todaySP()); setTo(todaySP()); }
+    if (p === "ontem") { setFrom(todaySP(-1)); setTo(todaySP(-1)); }
+    if (p === "7d") { setFrom(todaySP(-6)); setTo(todaySP()); }
+    if (p === "30d") { setFrom(todaySP(-29)); setTo(todaySP()); }
+    if (p === "tudo") { setFrom(""); setTo(""); }
+  }
+
+  const filtered = useMemo(
+    () =>
+      rows
+        .filter((r) => (!from || r.data >= from) && (!to || r.data <= to))
+        .sort((a, b) => b.data.localeCompare(a.data) || a.produto.localeCompare(b.produto)),
+    [rows, from, to],
+  );
+
+  const totals = useMemo(() => {
+    const gasto = sum(filtered, (r) => r.gasto);
+    const imposto = sum(filtered, (r) => r.impostoMeta);
+    const visitas = sum(filtered, (r) => r.visitas);
+    const faturamento = sum(filtered, (r) => r.faturamento);
+    const custoTotal = gasto + imposto;
+    const ctrRows = filtered.filter((r) => r.ctr !== null && r.ctr !== undefined);
+    return {
+      gasto, imposto, custoTotal, visitas, faturamento,
+      cliques: sum(filtered, (r) => r.cliques),
+      ic: sum(filtered, (r) => r.ic),
+      compras: sum(filtered, (r) => r.compras),
+      custoPorVisita: visitas > 0 ? gasto / visitas : null,
+      ctrMedio: ctrRows.length ? ctrRows.reduce((a, r) => a + (r.ctr ?? 0), 0) / ctrRows.length : null,
+      lucro: hasAny(filtered, (r) => r.faturamento) ? faturamento - custoTotal : null,
+      roas: custoTotal > 0 && hasAny(filtered, (r) => r.faturamento) ? faturamento / custoTotal : null,
+      temImposto: hasAny(filtered, (r) => r.impostoMeta),
+    };
+  }, [filtered]);
+
+  async function submitForm() {
+    if (saving) return;
+    const input = sanitizeTrafficRow({
+      data: form.data, produto: form.produto, campanha: form.campanha,
+      gasto: form.gasto, impostoMeta: form.impostoMeta, cliques: form.cliques,
+      visitas: form.visitas, ctr: form.ctr, ic: form.ic, compras: form.compras,
+      faturamento: form.faturamento, notas: form.notas,
+    });
+    if (!input) {
+      toast.error("Preenche pelo menos a data e o produto.");
+      return;
+    }
+    setSaving(true);
+    try {
+      if (editingId && cloud) {
+        const { error } = await createClient()
+          .from("traffic_reports")
+          .update(toDbRow(input, workspaceId, userId, "manual"))
+          .eq("id", editingId);
+        if (error) { toast.error("Não consegui salvar na nuvem. Tenta de novo."); return; }
+        await load();
+      } else if (editingId) {
+        const next = rows.map((r) => (r.id === editingId ? { ...r, ...input } : r));
+        persistLocal(next);
+        setRows(next);
+      } else if (!(await saveRows([input], "manual"))) {
+        return;
+      }
+      toast.success(editingId ? "Linha atualizada." : "Linha adicionada.");
+      setEditingId(null);
+      setForm({ ...EMPTY_FORM, data: todaySP() });
+      setShowForm(false);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function startEdit(row: TrafficRow) {
+    const s = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n).replace(".", ","));
+    setEditingId(row.id);
+    setForm({
+      data: row.data, produto: row.produto, campanha: row.campanha ?? "",
+      gasto: s(row.gasto), impostoMeta: s(row.impostoMeta), cliques: s(row.cliques),
+      visitas: s(row.visitas), ctr: s(row.ctr), ic: s(row.ic), compras: s(row.compras),
+      faturamento: s(row.faturamento), notas: row.notas ?? "",
+    });
+    setShowForm(true);
+    requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
+
+  async function remove(id: string) {
+    if (cloud) {
+      const { error } = await createClient().from("traffic_reports").delete().eq("id", id);
+      if (error) { toast.error("Não consegui excluir na nuvem. Tenta de novo."); return; }
+    } else {
+      persistLocal(rows.filter((r) => r.id !== id));
+    }
+    setRows(rows.filter((r) => r.id !== id));
+  }
+
+  const presetBtn = (p: Preset, label: string) => (
+    <Button
+      key={p} type="button" size="sm"
+      variant={preset === p ? "default" : "outline"}
+      onClick={() => applyPreset(p)}
+    >
+      {label}
+    </Button>
+  );
+
+  const statCards: { label: string; value: number; format: (n: number) => string; cls: string }[] = [
+    { label: "Gasto", value: totals.gasto, format: (n) => brl(n), cls: "from-orange-500 to-rose-500" },
+    { label: "Imposto do Meta", value: totals.imposto, format: (n) => (totals.temImposto ? brl(n) : "—"), cls: "from-amber-500 to-orange-600" },
+    { label: "Custo total", value: totals.custoTotal, format: (n) => brl(n), cls: "from-rose-500 to-red-600" },
+    { label: "Cliques", value: totals.cliques, format: (n) => intFmt(Math.round(n)), cls: "from-sky-500 to-blue-600" },
+    { label: "Visitas na página", value: totals.visitas, format: (n) => intFmt(Math.round(n)), cls: "from-violet-500 to-purple-600" },
+    { label: "Custo por visita", value: totals.custoPorVisita ?? 0, format: () => brl(totals.custoPorVisita), cls: "from-fuchsia-500 to-pink-600" },
+    { label: "CTR médio", value: totals.ctrMedio ?? 0, format: () => pctFmt(totals.ctrMedio), cls: "from-cyan-500 to-teal-600" },
+    { label: "IC", value: totals.ic, format: (n) => intFmt(Math.round(n)), cls: "from-indigo-500 to-blue-700" },
+    { label: "Compras", value: totals.compras, format: (n) => intFmt(Math.round(n)), cls: "from-emerald-500 to-green-600" },
+    { label: "Faturamento", value: totals.faturamento, format: (n) => brl(n), cls: "from-green-500 to-emerald-700" },
+    { label: "Lucro", value: totals.lucro ?? 0, format: () => brl(totals.lucro), cls: "from-lime-500 to-green-600" },
+    { label: "ROAS", value: totals.roas ?? 0, format: () => (totals.roas === null ? "—" : totals.roas.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })), cls: "from-teal-500 to-emerald-600" },
+  ];
+
+  const field = (label: string, key: keyof typeof EMPTY_FORM, props: Record<string, string> = {}) => (
+    <div className="space-y-1.5">
+      <Label htmlFor={`trafego-${key}`}>{label}</Label>
+      <Input
+        id={`trafego-${key}`}
+        value={form[key]}
+        onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+        {...props}
+      />
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      {cloud === false && (
+        <Card className="border-warning/60 bg-warning/5 p-4 text-sm">
+          <p className="flex items-start gap-2">
+            <CloudOff className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+            <span>
+              <strong>Falta rodar o SQL no Supabase</strong> para esta aba salvar na nuvem. Por
+              enquanto salva só neste aparelho — e sobe sozinho quando o SQL for rodado (arquivo{" "}
+              <code>supabase/SQL-PARA-RODAR-AGORA.sql</code>, um arquivo só).
+            </span>
+          </p>
+        </Card>
+      )}
+      {cloud === true && (
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Cloud className="h-3.5 w-3.5 text-success" /> Salvo no Supabase — sincroniza celular e notebook.
+        </p>
+      )}
+
+      {pendingImport && (
+        <Card className="border-primary/50 bg-primary/5 p-4">
+          <p className="font-semibold">Relatório do Muse aguardando</p>
+          <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
+            {pendingImport.map((r, i) => (
+              <li key={i}>
+                {dateFmt(r.data)} · {r.produto}
+                {r.campanha ? ` · ${r.campanha}` : ""} · gasto {brl(r.gasto)}
+                {r.impostoMeta !== null && r.impostoMeta !== undefined ? ` · imposto Meta ${brl(r.impostoMeta)}` : ""}
+                {" "}· IC {intFmt(r.ic)} · compras {intFmt(r.compras)}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button type="button" onClick={confirmImport} loading={importing} disabled={importing}>
+              <Download className="mr-2 h-4 w-4" /> Adicionar ao relatório
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setPendingImport(null)}>
+              Agora não
+            </Button>
+          </div>
+        </Card>
+      )}
+
+      {/* Filtro de data */}
+      <Card className="p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <CalendarDays className="h-4 w-4 text-primary" />
+          <span className="text-sm font-semibold">Período</span>
+          {presetBtn("hoje", "Hoje")}
+          {presetBtn("ontem", "Ontem")}
+          {presetBtn("7d", "7 dias")}
+          {presetBtn("30d", "30 dias")}
+          {presetBtn("tudo", "Tudo")}
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:max-w-md">
+          <div className="space-y-1.5">
+            <Label htmlFor="trafego-de">De</Label>
+            <Input id="trafego-de" type="date" value={from}
+              onChange={(e) => { setFrom(e.target.value); setPreset("custom"); }} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="trafego-ate">Até</Label>
+            <Input id="trafego-ate" type="date" value={to}
+              onChange={(e) => { setTo(e.target.value); setPreset("custom"); }} />
+          </div>
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Escolhe uma data (de = até) para ver só os números daquele dia.
+        </p>
+      </Card>
+
+      {/* Totais do período */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        {statCards.map((c, idx) => (
+          <Card
+            key={c.label}
+            className={`cascade card-lift bg-gradient-to-br p-4 text-white ${c.cls}`}
+            style={{ animationDelay: `${Math.min(idx, 11) * 55}ms` }}
+          >
+            <p className="text-xs font-medium uppercase tracking-wide opacity-90">{c.label}</p>
+            <p className="mt-1 text-xl font-bold">
+              <CountUp value={c.value} format={c.format} />
+            </p>
+          </Card>
+        ))}
+      </div>
+
+      {/* Linhas */}
+      {loading ? (
+        <p className="py-10 text-center text-sm text-muted-foreground">Carregando relatórios...</p>
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          icon={Megaphone}
+          title={rows.length === 0 ? "Nenhum relatório ainda" : "Nada neste período"}
+          description={
+            rows.length === 0
+              ? "Quando o Muse mandar um relatório de campanhas, ele entra aqui. Você também pode adicionar uma linha manualmente."
+              : "Troca a data do filtro ou toca em Tudo para ver todos os relatórios."
+          }
+          action={
+            rows.length > 0 ? (
+              <Button type="button" onClick={() => applyPreset("tudo")}>Ver tudo</Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <Card className="overflow-x-auto p-0">
+          <table className="w-full min-w-[980px] text-sm">
+            <thead>
+              <tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
+                {["Data", "Produto / campanha", "Gasto", "Imposto Meta", "Cliques", "Visitas", "Custo/visita", "CTR", "IC", "Compras", "Faturamento", "Lucro", ""].map((h) => (
+                  <th key={h} className="px-3 py-3 font-semibold">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((r) => {
+                const custo = (r.gasto ?? 0) + (r.impostoMeta ?? 0);
+                const lucro = r.faturamento === null || r.faturamento === undefined ? null : r.faturamento - custo;
+                return (
+                  <tr key={r.id} className="border-b last:border-0 hover:bg-secondary/40">
+                    <td className="whitespace-nowrap px-3 py-3">{dateFmt(r.data)}</td>
+                    <td className="px-3 py-3">
+                      <span className="font-medium">{r.produto}</span>
+                      {r.campanha && <span className="block text-xs text-muted-foreground">{r.campanha}</span>}
+                      {r.notas && <span className="block text-xs text-muted-foreground">{r.notas}</span>}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3">{brl(r.gasto)}</td>
+                    <td className="whitespace-nowrap px-3 py-3">{brl(r.impostoMeta)}</td>
+                    <td className="px-3 py-3">{intFmt(r.cliques)}</td>
+                    <td className="px-3 py-3">{intFmt(r.visitas)}</td>
+                    <td className="whitespace-nowrap px-3 py-3">{brl(r.custoPorVisita)}</td>
+                    <td className="px-3 py-3">{pctFmt(r.ctr)}</td>
+                    <td className="px-3 py-3">{intFmt(r.ic)}</td>
+                    <td className="px-3 py-3">{intFmt(r.compras)}</td>
+                    <td className="whitespace-nowrap px-3 py-3">{brl(r.faturamento)}</td>
+                    <td className={`whitespace-nowrap px-3 py-3 font-medium ${lucro !== null && lucro < 0 ? "text-destructive" : lucro !== null ? "text-success" : ""}`}>
+                      {brl(lucro)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3">
+                      <Button type="button" variant="ghost" size="icon" aria-label="Editar linha" onClick={() => startEdit(r)}>
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button type="button" variant="ghost" size="icon" aria-label="Apagar linha" onClick={() => setDeleteId(r.id)}>
+                        <Trash2 className="h-4 w-4 text-destructive" />
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr className="border-t-2 bg-secondary/50 font-bold">
+                <td className="px-3 py-3" colSpan={2}>TOTAL DO PERÍODO</td>
+                <td className="whitespace-nowrap px-3 py-3">{brl(totals.gasto)}</td>
+                <td className="whitespace-nowrap px-3 py-3">{totals.temImposto ? brl(totals.imposto) : "—"}</td>
+                <td className="px-3 py-3">{intFmt(totals.cliques)}</td>
+                <td className="px-3 py-3">{intFmt(totals.visitas)}</td>
+                <td className="whitespace-nowrap px-3 py-3">{brl(totals.custoPorVisita)}</td>
+                <td className="px-3 py-3">{pctFmt(totals.ctrMedio)}</td>
+                <td className="px-3 py-3">{intFmt(totals.ic)}</td>
+                <td className="px-3 py-3">{intFmt(totals.compras)}</td>
+                <td className="whitespace-nowrap px-3 py-3">{brl(totals.faturamento)}</td>
+                <td className={`whitespace-nowrap px-3 py-3 ${totals.lucro !== null && totals.lucro < 0 ? "text-destructive" : totals.lucro !== null ? "text-success" : ""}`}>
+                  {brl(totals.lucro)}
+                </td>
+                <td />
+              </tr>
+            </tfoot>
+          </table>
+        </Card>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Custo total = gasto + imposto do Meta. Lucro e ROAS já descontam o imposto quando ele está lançado.
+      </p>
+
+      {/* Adicionar / editar */}
+      <div ref={formRef}>
+        {!showForm ? (
+          <Button type="button" variant="outline" onClick={() => setShowForm(true)}>
+            <Plus className="mr-2 h-4 w-4" /> Adicionar linha manualmente
+          </Button>
+        ) : (
+          <Card className="p-4">
+            <p className="font-semibold">{editingId ? "Editar linha" : "Nova linha"}</p>
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {field("Data", "data", { type: "date" })}
+              {field("Produto", "produto", { placeholder: "Rebanadas de Pastel" })}
+              {field("Campanha", "campanha", { placeholder: "Campanha 09" })}
+              {field("Gasto (R$)", "gasto", { inputMode: "decimal", placeholder: "25,54" })}
+              {field("Imposto do Meta (R$)", "impostoMeta", { inputMode: "decimal", placeholder: "0,00" })}
+              {field("Cliques", "cliques", { inputMode: "numeric" })}
+              {field("Visitas na página", "visitas", { inputMode: "numeric" })}
+              {field("CTR (%)", "ctr", { inputMode: "decimal", placeholder: "2,35" })}
+              {field("IC", "ic", { inputMode: "numeric" })}
+              {field("Compras", "compras", { inputMode: "numeric" })}
+              {field("Faturamento (R$)", "faturamento", { inputMode: "decimal" })}
+              {field("Notas", "notas", { placeholder: "Parcial até 09:06" })}
+            </div>
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="outline"
+                onClick={() => { setShowForm(false); setEditingId(null); setForm({ ...EMPTY_FORM, data: todaySP() }); }}>
+                <X className="mr-2 h-4 w-4" /> Cancelar
+              </Button>
+              <Button type="button" onClick={submitForm} loading={saving} disabled={saving}>
+                <Plus className="mr-2 h-4 w-4" /> {editingId ? "Salvar alterações" : "Adicionar"}
+              </Button>
+            </div>
+          </Card>
+        )}
+      </div>
+
+      {/* Colar link do Muse */}
+      <Card className="p-4">
+        <Label htmlFor="trafego-importar">Ou cola o link de importação que o Muse mandou no chat</Label>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Input
+            id="trafego-importar" value={importText} onChange={(e) => setImportText(e.target.value)}
+            placeholder="https://focoflownovo.vercel.app/gasto-trafego-infoproduto?importar=..."
+            className="min-w-0 flex-1"
+          />
+          <Button
+            type="button" variant="outline" disabled={!importText.trim()}
+            onClick={() => {
+              const payload = decodeTrafficImportCode(importText);
+              if (!payload) { toast.error("Esse link não é válido."); return; }
+              setPendingImport(payload.linhas);
+              setImportText("");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          >
+            <Download className="mr-2 h-4 w-4" /> Importar
+          </Button>
+        </div>
+      </Card>
+
+      <ConfirmDialog
+        open={deleteId !== null}
+        onOpenChange={(o) => !o && setDeleteId(null)}
+        title="Apagar esta linha?"
+        description="A linha do relatório será apagada e não pode ser recuperada."
+        onConfirm={async () => {
+          if (!deleteId) return false;
+          await remove(deleteId);
+          setDeleteId(null);
+          return true;
+        }}
+      />
+    </div>
+  );
+}
