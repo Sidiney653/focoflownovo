@@ -57,7 +57,7 @@ function isEscalada(o: Offer): boolean {
 
 // Sub-abas: Todas / Minhas (ele cadastra) / Do Muse / Ofertas Validadas
 // (ofertas aprovadas e modeladas, com página, copies e criativos).
-type Tab = "todas" | "minhas" | "muse" | "validadas";
+type Tab = "todas" | "minhas" | "muse" | "aprovadas";
 
 const COUNTRIES = [
   { value: "BR", label: "Brasil" },
@@ -117,20 +117,23 @@ export function OfertasValidadasView({
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("aba") === "validadas") setTab("validadas");
+    if (params.get("aba") === "validadas" || params.get("aba") === "aprovadas") setTab("aprovadas");
     const code = params.get("importar");
     if (!code) return;
     const payload = decodeImportCode(code);
     if (payload?.tipo === "pronta") {
       // Oferta modelada: abre a sub-aba Ofertas Validadas e deixa o
       // código na URL para ela mostrar o card de importação.
-      setTab("validadas");
+      setTab("aprovadas");
       return;
     }
     window.history.replaceState(null, "", window.location.pathname);
     if (payload?.tipo === "validada") {
-      setPendingImport(payload);
+      // Regra nova: oferta minerada entra sozinha em Do Muse, sem toque.
+      // (O caminho principal é o POST automático do Minerador; este link
+      // é o reserva e também não pede confirmação.)
       setTab("muse");
+      void addOfferFromLink(payload.link, "muse", { data: payload });
     } else {
       toast.error("O link de importação não é válido.");
     }
@@ -150,8 +153,9 @@ export function OfertasValidadasView({
   }, [offers]);
 
   const visible = useMemo(() => {
-    if (tab === "minhas") return offers.filter((o) => o.origin === "minhas");
-    if (tab === "muse") return offers.filter((o) => o.origin === "muse");
+    if (tab === "minhas") return offers.filter((o) => o.origin === "minhas" && !o.approved);
+    if (tab === "muse") return offers.filter((o) => o.origin === "muse" && !o.approved);
+    if (tab === "aprovadas") return offers.filter((o) => o.approved);
     return offers;
   }, [offers, tab]);
 
@@ -161,7 +165,11 @@ export function OfertasValidadasView({
 
   /** Cria a oferta só com o link e depois roda a verificação automática que puxa o resto. */
   const [adding, setAdding] = useState(false);
-  async function addOfferFromLink(rawUrl: string, origin: "minhas" | "muse", opts?: { approved?: boolean }) {
+  async function addOfferFromLink(
+    rawUrl: string,
+    origin: "minhas" | "muse",
+    opts?: { approved?: boolean; data?: Extract<MuseImportPayload, { tipo: "validada" }> },
+  ) {
     if (adding) return;
     let url = rawUrl.trim();
     if (url && !/^https?:\/\//.test(url)) url = `https://${url}`;
@@ -169,7 +177,15 @@ export function OfertasValidadasView({
     setAdding(true);
     try {
     const res = origin === "muse"
-      ? await createMuseOfferAction({ link: url.trim() })
+      ? await createMuseOfferAction({
+          link: url.trim(),
+          nome: opts?.data?.nome,
+          preco: opts?.data?.preco,
+          paginaVendas: opts?.data?.paginaVendas,
+          facebookPerfil: opts?.data?.facebookPerfil,
+          anuncios: opts?.data?.anuncios,
+          desde: opts?.data?.desde,
+        })
       : await createOfferAction({ link: url.trim() });
     if (!res.ok) { toast.error(res.error); return; }
     if (origin === "minhas") setLink("");
@@ -178,6 +194,11 @@ export function OfertasValidadasView({
     refresh();
     const offerId = res.data.offerId;
     if (opts?.approved) await toggleOfferApprovedAction(offerId);
+    if (opts?.data?.nome && opts?.data?.paginaVendas && opts?.data?.anuncios) {
+      toast.success("Oferta do Muse entrou em Do Muse.");
+      refresh();
+      return;
+    }
     setFetchingIds((p) => new Set(p).add(offerId));
     const pulled = await refreshOfferDataAction(offerId);
     setFetchingIds((p) => {
@@ -293,7 +314,7 @@ export function OfertasValidadasView({
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Ofertas Validadas"
+        title="Ofertas Mineradas"
         description="Ofertas mineradas na Biblioteca de Anúncios, separadas entre as que você cadastrou e as que o Muse garimpou. Tudo salvo no seu workspace e sincronizado entre celular e notebook."
       />
 
@@ -301,37 +322,41 @@ export function OfertasValidadasView({
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
         <TabsList className="flex-wrap">
           <TabsTrigger value="todas">Todas ({counts.total})</TabsTrigger>
-          <TabsTrigger value="minhas">Minhas ({counts.minhas})</TabsTrigger>
-          <TabsTrigger value="muse">Do Muse ({counts.muse})</TabsTrigger>
-          <TabsTrigger value="validadas">Ofertas Validadas</TabsTrigger>
+          <TabsTrigger value="minhas">Minhas ({offers.filter((o) => o.origin === "minhas" && !o.approved).length})</TabsTrigger>
+          <TabsTrigger value="muse">Do Muse ({offers.filter((o) => o.origin === "muse" && !o.approved).length})</TabsTrigger>
+          <TabsTrigger value="aprovadas">Ofertas Aprovadas ({counts.aprovadas})</TabsTrigger>
         </TabsList>
       </Tabs>
 
-      {tab === "validadas" ? (
-        <OfertasProntasView workspaceId={workspaceId} userId={userId} embedded />
-      ) : (
+      {tab === "aprovadas" && (
+        <p className="text-sm text-muted-foreground">
+          Ofertas que você aprovou — prontas para cair no próximo espaço da fila.
+          Desaprovar devolve a oferta para a aba de origem.
+        </p>
+      )}
+      {(
         <>
 
       {pendingImport && (
         <Card className="cascade border-primary/60 bg-primary/5">
           <CardContent className="space-y-3 p-4">
             <p className="flex items-center gap-2 font-semibold">
-              <Rocket className="h-5 w-5 text-primary" /> Oferta aprovada do Muse aguardando
+              <Rocket className="h-5 w-5 text-primary" /> Oferta do Muse aguardando
             </p>
             <p className="break-all text-sm text-muted-foreground">
               {pendingImport.nome ? <><strong className="text-foreground">{pendingImport.nome}</strong> · </> : null}
               {pendingImport.link}
             </p>
             <p className="text-sm text-muted-foreground">
-              Um toque e ela entra na aba <strong>Do Muse</strong> já aprovada, com nome, preço,
-              página de vendas e anúncios puxados automaticamente da Biblioteca.
+              Ela entra na aba <strong>Do Muse</strong> com nome, preço, página de vendas e
+              anúncios. A aprovação é depois, para modelar.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button
                 loading={adding}
                 disabled={adding}
                 onClick={async () => {
-                  await addOfferFromLink(pendingImport.link, "muse", { approved: true });
+                  await addOfferFromLink(pendingImport.link, "muse", { data: pendingImport });
                   setPendingImport(null);
                 }}
               >
@@ -469,10 +494,10 @@ export function OfertasValidadasView({
                     if (payload?.tipo === "pronta") {
                       const code = importText.match(/[?&]importar=([A-Za-z0-9_-]+)/)?.[1];
                       if (code) {
-                        window.location.href = `/ofertas-validadas?aba=validadas&importar=${code}`;
+                        window.location.href = `/ofertas-validadas?aba=aprovadas&importar=${code}`;
                         return;
                       }
-                      setTab("validadas");
+                      setTab("aprovadas");
                     } else if (payload?.tipo === "validada") {
                       setPendingImport(payload);
                       setImportText("");
@@ -530,7 +555,7 @@ export function OfertasValidadasView({
                         <Badge variant="destructive">não foi possível puxar os dados</Badge>
                       )}
                       {offer.approved && (
-                        <Badge variant="success" className="approved-badge animate-pop"><Check className="h-3 w-3" /> Oferta aprovada</Badge>
+                        <Badge variant="success" className="approved-badge animate-pop"><Check className="h-3 w-3" /> Aprovada — aguardando próximo espaço</Badge>
                       )}
                     </div>
                   </div>
@@ -598,7 +623,7 @@ export function OfertasValidadasView({
                           <LineChart data={chartData} margin={{ top: 5, right: 12, bottom: 5, left: -18 }}>
                             <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                             <XAxis dataKey="date" tickFormatter={fmtShort} tick={{ fontSize: 11 }} />
-                            <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                            <YAxis allowDecimals={false} domain={[0, "auto"]} tick={{ fontSize: 11 }} />
                             <Tooltip
                               labelFormatter={(label) => fmtDate(String(label))}
                               formatter={(value) => [`${value} anúncios`, "Anúncios ativos"]}
@@ -688,8 +713,45 @@ export function OfertasValidadasView({
                     </div>
                   </div>
 
+                  {/* Prévia da página de vendas dentro do card */}
+                  {offer.salesLink && (
+                    <div className="space-y-1.5">
+                      <p className="text-sm font-medium">Prévia da página de vendas</p>
+                      <a
+                        href={offer.salesLink}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="group relative block overflow-hidden rounded-lg border bg-muted/40"
+                        title="Abrir página de vendas"
+                      >
+                        <span className="flex h-44 flex-col items-center justify-center gap-1 p-4 text-center text-sm text-muted-foreground">
+                          <ExternalLink className="h-5 w-5" />
+                          <span className="max-w-full truncate font-medium text-foreground">
+                            {offer.salesLink.replace(/^https?:\/\//, "")}
+                          </span>
+                          <span>Toque para abrir a página de vendas</span>
+                        </span>
+                        <iframe
+                          src={offer.salesLink}
+                          title={`Prévia da página de vendas de ${offer.name}`}
+                          loading="lazy"
+                          sandbox="allow-scripts allow-popups"
+                          referrerPolicy="no-referrer"
+                          className="pointer-events-none absolute inset-0 h-full w-full border-0 bg-white"
+                        />
+                      </a>
+                    </div>
+                  )}
+
                   {/* Ações */}
                   <div className="flex flex-wrap gap-2 border-t pt-4">
+                    {offer.facebookProfileUrl && (
+                      <Button variant="outline" asChild>
+                        <a href={offer.facebookProfileUrl} target="_blank" rel="noreferrer">
+                          Perfil no Facebook <ArrowUpRight className="h-4 w-4" />
+                        </a>
+                      </Button>
+                    )}
                     {offer.link && (
                       <Button variant="outline" asChild>
                         <a href={offer.link} target="_blank" rel="noreferrer">
@@ -697,7 +759,7 @@ export function OfertasValidadasView({
                         </a>
                       </Button>
                     )}
-                    {offer.link && offer.salesLink && (
+                    {offer.salesLink && (
                       <Button variant="outline" asChild>
                         <a href={offer.salesLink} target="_blank" rel="noreferrer">
                           Página de vendas <ExternalLink className="h-4 w-4" />
@@ -711,10 +773,10 @@ export function OfertasValidadasView({
                           const card = e.currentTarget.closest(".offer-card") as HTMLElement | null;
                           if (card) burstConfetti(card);
                         }
-                        runAction(offer, toggleOfferApprovedAction, offer.approved ? "Aprovação removida." : "Oferta aprovada.");
+                        runAction(offer, toggleOfferApprovedAction, offer.approved ? "Oferta desaprovada: voltou para a aba de origem." : "Oferta aprovada: foi para Ofertas Aprovadas.");
                       }}
                     >
-                      <BadgeCheck className="h-4 w-4" /> {offer.approved ? "Oferta aprovada" : "Aprovar oferta"}
+                      <BadgeCheck className="h-4 w-4" /> {offer.approved ? "Desaprovar" : "Aprovar oferta"}
                     </Button>
                     <Button
                       variant="outline"
@@ -726,9 +788,9 @@ export function OfertasValidadasView({
                       <Trash2 className="h-4 w-4" /> Excluir
                     </Button>
                   </div>
-                  {!offer.link && (
+                  {!offer.link && !offer.salesLink && (
                     <p className="text-xs text-muted-foreground">
-                      Cadastre o link do Facebook / Biblioteca de Anúncios para liberar os botões da biblioteca e da página de vendas.
+                      Sem link da Biblioteca nem página de vendas cadastrados ainda.
                     </p>
                   )}
                 </CardContent>
@@ -741,11 +803,15 @@ export function OfertasValidadasView({
         </>
       )}
 
+      {tab === "aprovadas" && (
+        <OfertasProntasView workspaceId={workspaceId} userId={userId} embedded />
+      )}
+
       <ConfirmDialog
         open={deleteId !== null}
         onOpenChange={(open) => !open && setDeleteId(null)}
         title="Excluir oferta?"
-        description="Essa oferta e todo o histórico do gráfico serão removidos do painel."
+        description="Essa oferta e todo o histórico do gráfico serão removidos do Supabase, e o Minerador não vai reinserir a mesma oferta no próximo garimpo."
         confirmLabel="Excluir"
         onConfirm={async () => {
           if (!deleteId) return;
