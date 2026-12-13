@@ -22,6 +22,7 @@ import { createClient } from "@/lib/supabase/client";
 import { COTACAO_USD_BRL } from "@/lib/trafego/seed-mes-2026-12";
 import { UTM_SCRIPT, APPROVED_EVENTS, IC_EVENTS } from "@/lib/traqueamento/hotmart";
 import { FATIAS_PRESET, KIND_LABEL, classifyProduct, type ProductKind } from "@/lib/traqueamento/preset";
+import { PushActivate } from "./push-activate";
 
 const WEBHOOK_URL = "https://focoflownovo.vercel.app/api/hotmart/webhook";
 type Level = "account" | "campaign" | "adset" | "ad";
@@ -1042,6 +1043,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
     }
     return (
       <div className="space-y-4">
+        <PushActivate workspaceId={workspaceId} />
         {migrationNotice}
         <Card className="overflow-x-auto p-4">
           <h3 className="mb-3 font-semibold">Canais e eventos</h3>
@@ -1066,7 +1068,8 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
           </table>
           <p className="mt-3 text-xs text-muted-foreground">
             No app: os eventos aparecem em tempo real nas abas Eventos/Pedidos e nos alertas do Análise de Campanha.
-            E-mail/WhatsApp/push ficam configurados aqui; o envio externo é ligado com o provedor que você escolher.
+            Push: só venda aprovada vibra no celular ativado acima (IC não notifica), respeitando o interruptor Push.
+            E-mail/WhatsApp ficam configurados aqui; o envio externo é ligado com o provedor que você escolher.
           </p>
         </Card>
         <Card className="p-4">

@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseHotmartWebhook, APPROVED_EVENTS, REVERSAL_EVENTS } from "@/lib/traqueamento/hotmart";
+import { sendPushToWorkspace } from "@/lib/push/server";
+import { COTACAO_USD_BRL } from "@/lib/trafego/seed-mes-2026-12";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -102,6 +104,24 @@ export async function POST(request: NextRequest) {
       source: "hotmart",
       notes: "Webhook Hotmart (traqueamento)",
     }, { onConflict: "workspace_id,sale_date,product" });
+  }
+
+  // Push no celular (Web Push): SOMENTE venda aprovada (decisão do
+  // Sidiney: IC não notifica). PURCHASE_COMPLETE não notifica (viria
+  // duplicado do APPROVED) e teste nunca notifica.
+  const pushKind = !event.is_test && event.event_type === "PURCHASE_APPROVED"
+    ? "sale" as const : null;
+  if (pushKind) {
+    const value = event.value ?? 0;
+    const money = event.currency === "USD"
+      ? `US$ ${value.toFixed(2).replace(".", ",")} (≈ R$ ${(value * COTACAO_USD_BRL).toFixed(2).replace(".", ",")})`
+      : `R$ ${value.toFixed(2).replace(".", ",")}`;
+    await sendPushToWorkspace(admin, workspace.id, {
+      title: "Venda aprovada 💰",
+      body: `${event.product_name ?? "Produto Hotmart"} · ${money}`,
+      url: "/traqueamento",
+      tag: `hotmart-${event.transaction}`,
+    }, pushKind);
   }
 
   return NextResponse.json({ ok: true, event: event.event_type, test: event.is_test });
