@@ -1,7 +1,7 @@
 /* FocoFlow service worker: apenas página offline.
    Não armazena dados da API nem páginas autenticadas em cache (privacidade). */
 const CACHE = "focoflow-shell-v3";
-const OFFLINE_ASSETS = ["/offline.html", "/api/push/icon?v=3"];
+const OFFLINE_ASSETS = ["/offline.html", "/api/push/icon?v=4&size=192"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(OFFLINE_ASSETS)).then(() => self.skipWaiting()));
@@ -27,7 +27,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || "",
-      icon: data.icon || "https://focoflownovo.vercel.app/api/push/icon?v=3",
+      icon: data.icon || "https://focoflownovo.vercel.app/api/push/icon?v=4&size=192",
       badge: data.badge || "https://focoflownovo.vercel.app/api/push/badge?v=3",
       tag: data.tag || "focoflow-traqueamento",
       renotify: true,
