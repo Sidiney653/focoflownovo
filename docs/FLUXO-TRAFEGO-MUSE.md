@@ -4,7 +4,8 @@ Aba **Gasto em tráfego infoproduto** (`/gasto-trafego-infoproduto`),
 pedida pelo Sidiney em 2026-12-13: toda vez que o Muse mandar um
 relatório de campanhas no chat, alimenta esta aba também — produto,
 campanha, gasto, **imposto do Meta**, cliques, visitas na página,
-custo por visita, CTR, IC, compras e faturamento/retorno, com filtro
+custo por visita, CTR, IC, **custo por IC** (gasto ÷ IC; — quando
+IC é 0), compras e faturamento/retorno, com filtro
 de data e totais do período. Métricas vêm da **Utmify** (regra dele).
 
 Dados na tabela `traffic_reports` (Supabase, RLS por workspace).
@@ -39,7 +40,11 @@ Campos da linha: `data` (yyyy-MM-dd, America/Sao_Paulo) e `produto`
 obrigatórios; `campanha`, `conta`, `gasto`, `impostoMeta`, `cliques`,
 `visitas`, `custoPorVisita` (calculado se ausente e houver
 gasto+visitas), `ctr` (em %, ex. 2.35), `ic`, `compras`,
-`faturamento`, `moeda` (padrão BRL), `notas`. Validação em
+`faturamento`, `moeda` (padrão BRL), `notas`. `custoPorIc` não vai
+no payload: a aba calcula gasto ÷ IC por linha e nos totais
+(null/— quando IC é 0 ou não apurado), sem coluna nova no banco.
+No relatório do chat, mostrar custo por IC sempre, por campanha e
+no total. Validação em
 `src/lib/trafego/import-code.ts`.
 
 ## Caminho automático (opcional, desligado por padrão): API com segredo
@@ -59,7 +64,8 @@ curl -X POST https://focoflownovo.vercel.app/api/muse/trafego \
 ## Totais na aba
 
 Gasto, imposto do Meta, **custo total = gasto + imposto**, cliques,
-visitas, custo por visita, CTR médio, IC, compras, faturamento,
+visitas, custo por visita, CTR médio, IC, **custo por IC**
+(gasto ÷ IC do período), compras, faturamento,
 lucro (faturamento − custo total) e ROAS (faturamento ÷ custo
 total), sempre do período filtrado, com linha TOTAL DO PERÍODO
 embaixo da tabela.
