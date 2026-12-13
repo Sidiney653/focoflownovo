@@ -618,11 +618,20 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
           }
         />
       ) : (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-1 text-sm">
+            {[["Gasto", brl(totals.gasto)],["Cliques no link", intFmt(totals.cliques)],["Visitas na página", intFmt(totals.visitas)],["IC", intFmt(totals.ic)],["Compras", intFmt(totals.compras)]].map(([label, value], i, arr) => (
+              <span key={label} className="flex items-center gap-1">
+                <span className="rounded-full bg-primary/10 px-3 py-1.5"><b>{value}</b> <span className="text-muted-foreground">{label}</span></span>
+                {i < arr.length - 1 && <span className="font-bold text-primary">→</span>}
+              </span>
+            ))}
+          </div>
         <Card className="overflow-x-auto p-0">
           <table className="w-full min-w-[1180px] text-sm">
             <thead>
               <tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
-                {["Data", "Produto / campanha", "Gasto", "Imposto Meta", "Cliques no link", "Custo/clique", "Visitas", "Custo/visita", "CTR", "IC", "Custo/IC", "Compras", "Custo/compra", ""].map((h) => (
+                {["Data", "Produto / campanha", "Gasto", "Imposto Meta", "Cliques no link", "Custo/clique", "CTR", "Visitas", "Custo/visita", "IC", "Custo/IC", "Compras", "Custo/compra", ""].map((h) => (
                   <th key={h} className="px-3 py-3 font-semibold">{h}</th>
                 ))}
               </tr>
@@ -641,9 +650,9 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
                     <td className="whitespace-nowrap px-3 py-3">{brl(r.impostoMeta)}</td>
                     <td className="px-3 py-3">{intFmt(r.cliques)}</td>
                     <td className="whitespace-nowrap px-3 py-3">{r.cliques && r.cliques > 0 && r.gasto ? brl(r.gasto / r.cliques) : "—"}</td>
+                    <td className="px-3 py-3">{pctFmt(r.ctr)}</td>
                     <td className="px-3 py-3">{intFmt(r.visitas)}</td>
                     <td className="whitespace-nowrap px-3 py-3">{brl(r.custoPorVisita)}</td>
-                    <td className="px-3 py-3">{pctFmt(r.ctr)}</td>
                     <td className="px-3 py-3">{intFmt(r.ic)}</td>
                     <td className="whitespace-nowrap px-3 py-3">{brl(custoPorIc(r.gasto, r.ic))}</td>
                     <td className="px-3 py-3">{intFmt(r.compras)}</td>
@@ -667,9 +676,9 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
                 <td className="whitespace-nowrap px-3 py-3">{totals.temImposto ? brl(totals.imposto) : "—"}</td>
                 <td className="px-3 py-3">{intFmt(totals.cliques)}</td>
                 <td className="whitespace-nowrap px-3 py-3">{totals.cliques > 0 ? brl(totals.gasto / totals.cliques) : "—"}</td>
+                <td className="px-3 py-3">{pctFmt(totals.ctrMedio)}</td>
                 <td className="px-3 py-3">{intFmt(totals.visitas)}</td>
                 <td className="whitespace-nowrap px-3 py-3">{brl(totals.custoPorVisita)}</td>
-                <td className="px-3 py-3">{pctFmt(totals.ctrMedio)}</td>
                 <td className="px-3 py-3">{intFmt(totals.ic)}</td>
                 <td className="whitespace-nowrap px-3 py-3">{brl(totals.custoPorIc)}</td>
                 <td className="px-3 py-3">{intFmt(totals.compras)}</td>
@@ -679,6 +688,7 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
             </tfoot>
           </table>
         </Card>
+        </div>
       )}
       <p className="text-xs text-muted-foreground">
         Custo por IC = gasto ÷ IC (— quando IC é 0). Custo total = gasto + imposto do Meta. Vendas e faturamento vêm da Hotmart (não da Utmify); lucro = faturamento Hotmart − gasto com imposto.
