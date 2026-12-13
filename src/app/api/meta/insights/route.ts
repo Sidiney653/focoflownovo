@@ -52,7 +52,13 @@ export async function GET(request: NextRequest) {
   const level = (LEVELS.includes(q.get("level") as MetaLevel) ? q.get("level") : "campaign") as MetaLevel;
   const period = ["hoje","ontem","7d","30d","maximo","esse_mes","mes_passado","personalizado"].includes(q.get("period") ?? "") ? q.get("period")! : "hoje";
   const accountsParam = q.get("accounts") ?? q.get("account") ?? "todas";
-  const accountIds = accountsParam === "todas" ? META_ACCOUNTS.map((a) => a.id) : accountsParam.split(",").filter(Boolean);
+  let accountIds = accountsParam === "todas" ? META_ACCOUNTS.map((a) => a.id) : accountsParam.split(",").filter(Boolean);
+  if (accountsParam === "todas") {
+    // Só contas marcadas em Integrações > Anúncios entram (se já salvou).
+    const { data: saved } = await supabase.from("tracking_ad_accounts")
+      .select("account_id,active").eq("workspace_id", workspaceId);
+    if (saved?.length) accountIds = saved.filter((a) => a.active).map((a) => a.account_id);
+  }
   const customFrom = q.get("from"); const customTo = q.get("to");
   const { from, to } = period==="personalizado" && customFrom && customTo
     ? { from: customFrom.slice(0,10), to: customTo.slice(0,10) } : periodRange(period);
