@@ -5,7 +5,7 @@ import {
   FATIAS_PRESET,
 } from "@/lib/traqueamento/preset";
 import {
-  META_TAX_RATE, fetchMetaRows, graphPostBudget, graphPostStatus, metaToken,
+  META_TAX_RATE, fetchMetaRows, graphPost, graphPostBudget, graphPostStatus, metaToken,
   type InsightRow, type MetaLevel,
 } from "@/lib/traqueamento/meta";
 
@@ -34,6 +34,11 @@ function metricValue(row: InsightRow, metric: string): number | null {
     case "profit": return row.revenue - row.spend * (1 + META_TAX_RATE);
     case "sales": return row.sales;
     case "ic": return row.ic;
+    case "impressions": return row.impressions;
+    case "clicks": return row.clicks;
+    case "page_views": return row.pageViews;
+    case "revenue": return row.revenue;
+    case "margin": return row.revenue > 0 ? (row.revenue - row.spend * (1 + META_TAX_RATE)) / row.revenue : null;
     default: return null;
   }
 }
@@ -80,7 +85,7 @@ export async function POST(request: NextRequest) {
     let rows: InsightRow[] = [];
     if (metaToken()) {
       try {
-        rows = await fetchMetaRows(level, rule.period, [FATIAS_PRESET.accountId, "1933373371372136"]);
+        rows = await fetchMetaRows(level, rule.period, Array.isArray(rule.account_ids) && rule.account_ids.length ? rule.account_ids.map(String) : [FATIAS_PRESET.accountId, "1933373371372136"]);
       } catch (e) {
         results.push({ rule: rule.name, error: e instanceof Error ? e.message : "Erro no Meta" });
         continue;
@@ -108,7 +113,15 @@ export async function POST(request: NextRequest) {
     for (const row of rows) {
       if (rule.product && row.product !== rule.product) continue;
       const value = metricValue(row, rule.metric);
-      if (value === null || !matches(value, rule.operator, Number(rule.threshold))) continue;
+      const conds = Array.isArray(rule.conditions) && rule.conditions.length
+        ? rule.conditions as { metric: string; operator: string; threshold: number }[]
+        : [{ metric: rule.metric, operator: rule.operator, threshold: Number(rule.threshold) }];
+      const checks = conds.map((cd) => {
+        const v = metricValue(row, cd.metric);
+        return v !== null && matches(v, cd.operator, Number(cd.threshold));
+      });
+      const hit = rule.logic === "OU" ? checks.some(Boolean) : checks.every(Boolean);
+      if (!hit || value === null) continue;
 
       let executed = false;
       let detail = dryRun
@@ -118,6 +131,10 @@ export async function POST(request: NextRequest) {
         try {
           if (rule.action === "pause") await graphPostStatus(row.id, "PAUSED");
           else if (rule.action === "activate") await graphPostStatus(row.id, "ACTIVE");
+          else if (rule.action === "duplicate") {
+            const r = await graphPost(`${row.id}/copies`, { deep_copy: "true", status_option: "PAUSED" });
+            detail = `Duplicado pausado${r.id ? ` (novo ID ${r.id})` : ""}.`;
+          }
           else if ((rule.action === "budget_up" || rule.action === "budget_down") && row.budget) {
             const pct = (Number(rule.budget_percent) || 20) / 100;
             const next = row.budget * (rule.action === "budget_up" ? 1 + pct : 1 - pct);
