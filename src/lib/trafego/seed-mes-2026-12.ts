@@ -1,7 +1,7 @@
 // Relatório do mês 01-13/12/2026 (Utmify, dia a dia) — sobe sozinho na aba, sem toque.
 import type { TrafficRowInput } from "./import-code";
 
-export const SEED_MES_FLAG = "focoflow-seed-mes-2026-12-v1";
+export const SEED_MES_FLAG = "focoflow-seed-mes-2026-12-v2";
 
 // [data, produto, campanha, gasto, impostoMeta, cliques, visitas, ctr, ic, compras, faturamento]
 const RAW: [string,string,string,number,number,number,number,number,number,number,number][] = [
@@ -49,10 +49,10 @@ const RAW: [string,string,string,number,number,number,number,number,number,numbe
   ["2026-12-12", "Rebanadas de Pastel PRO", "Campanha 05 Fatias de bolo - 11/12", 16.92, 2.34, 11, 9, 3.23, 3, 0, 0.0],
   ["2026-12-12", "Rebanadas de Pastel PRO", "Campanha 04 Fatias de bolo - 11/12", 7.29, 1.01, 8, 7, 7.34, 1, 0, 0.0],
   ["2026-12-12", "Mundo de las Cápsulas", "Campanha Capsula cha 02 - 10/12", 0.85, 0.12, 3, 3, 25.0, 1, 1, 26.31],
-  ["2026-12-13", "Rebanadas de Pastel PRO", "Campanha 10 Fatias de bolo - 13/12", 9.12, 1.26, 6, 5, 1.6, 0, 0, 0.0],
-  ["2026-12-13", "Rebanadas de Pastel PRO", "Campanha 09 Fatias de bolo - 13/12", 8.35, 1.15, 13, 13, 4.35, 1, 0, 0.0],
-  ["2026-12-13", "Rebanadas de Pastel PRO", "Campanha 11 Fatias de bolo - 13/12", 12.64, 1.75, 8, 9, 2.13, 1, 0, 0.0],
-  ["2026-12-13", "Rebanadas de Pastel PRO", "Campanha 01 Fatias de bolo", 7.11, 0.98, 8, 5, 2.46, 0, 0, 0.0],
+  ["2026-12-13", "Rebanadas de Pastel PRO", "Campanha 10 Fatias de bolo - 13/12", 15.32, 2.12, 11, 8, 2.12, 0, 0, 0.0],
+  ["2026-12-13", "Rebanadas de Pastel PRO", "Campanha 09 Fatias de bolo - 13/12", 15.29, 2.11, 15, 14, 3.47, 1, 0, 0.0],
+  ["2026-12-13", "Rebanadas de Pastel PRO", "Campanha 11 Fatias de bolo - 13/12", 17.23, 2.38, 12, 12, 2.6, 1, 0, 0.0],
+  ["2026-12-13", "Rebanadas de Pastel PRO", "Campanha 01 Fatias de bolo", 11.19, 1.55, 13, 7, 2.94, 0, 0, 0.0],
 ];
 
 export const SEED_MES_2026_12: TrafficRowInput[] = RAW.map(([data,produto,campanha,gasto,impostoMeta,cliques,visitas,ctr,ic,compras,faturamento]) => ({
