@@ -242,6 +242,14 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
       .sort((a, b) => a.produto.localeCompare(b.produto));
   }, [dateFiltered]);
 
+  // Se trocar a data e o produto escolhido não estiver no novo período,
+  // volta para "todos" — o filtro de data sempre mostra os números dele.
+  useEffect(() => {
+    if (produtoFiltro !== "todos" && !produtosNoPeriodo.some((p) => p.produto === produtoFiltro)) {
+      setProdutoFiltro("todos");
+    }
+  }, [produtosNoPeriodo, produtoFiltro]);
+
   const filtered = useMemo(
     () => produtoFiltro === "todos" ? dateFiltered : dateFiltered.filter((r) => r.produto === produtoFiltro),
     [dateFiltered, produtoFiltro],
