@@ -77,3 +77,6 @@ visitas, custo por visita, CTR médio, IC, **custo por IC**
 lucro (faturamento − custo total) e ROAS (faturamento ÷ custo
 total), sempre do período filtrado, com linha TOTAL DO PERÍODO
 embaixo da tabela.
+
+## Vendas Hotmart por produto (2026-12-13)
+Resumo por produto mostra vendas de cada produto em US$ e R$ (cotação rotulada, R$ 5,75), direto da Hotmart — nunca compras/faturamento da Utmify. Dados dia a dia em `hotmart_sales` (migration 0020; seed embutido sobe sozinho no load, flag v2; sem a tabela, exibe o embutido). O filtro de data filtra TUDO na aba: linhas de tráfego, totais, resumo por produto, vendas/faturamento Hotmart e lucro. Lucro do período = faturamento Hotmart (R$) do período − (gasto + imposto Meta do período). Produtos só-Hotmart (sem campanha) também aparecem no resumo.
