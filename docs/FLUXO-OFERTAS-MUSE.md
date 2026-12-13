@@ -1,5 +1,77 @@
 # Fluxo de ofertas do Muse no FocoFlow
 
+Regra do Sidiney (2026-12-13 19:21 -03): **toda oferta minerada sobe
+automaticamente para Ofertas Validadas → Do Muse**, sem ele aprovar
+nem tocar link para entrar. A aprovação dele é para **modelar**.
+Oferta excluída no card não volta no próximo garimpo
+(`excluded_offers`, migração 0025).
+
+## Caminho principal: POST automático do Minerador
+
+`POST https://focoflownovo.vercel.app/api/muse/ofertas`
+com `Authorization: Bearer <segredo>`. O segredo fica fora do repo
+(arquivo oculto do workspace do Minerador); no banco só o hash
+SHA-256 (`muse_import_config`, migração 0025) — ou
+`MUSE_IMPORT_SECRET` na Vercel, se configurado.
+
+```bash
+SECRET=$(cat ~/workspace/goals/low-ticket-infoproduct-pipeline/hidden_files/muse-import-secret.txt)
+# Oferta nova (entra em Do Muse) ou já cadastrada (atualiza contagem
+# e grava observação de hoje — o gráfico sobe/desce):
+curl -X POST https://focoflownovo.vercel.app/api/muse/ofertas \
+  -H "Authorization: Bearer $SECRET" -H "Content-Type: application/json" \
+  -d '{"tipo":"validada","link":"https://www.facebook.com/ads/library/?...view_all_page_id=...",
+       "nome":"...","preco":"US$ 14.90","paginaVendas":"https://...",
+       "facebookPerfil":"https://www.facebook.com/profile.php?id=...",
+       "anuncios":210,"desde":"2026-10-01"}'
+
+# Só atualizar a contagem de uma oferta já cadastrada:
+curl -X POST https://focoflownovo.vercel.app/api/muse/ofertas \
+  -H "Authorization: Bearer $SECRET" -H "Content-Type: application/json" \
+  -d '{"tipo":"observacao","link":"https://www.facebook.com/ads/library/?...","anuncios":250}'
+
+# Dedupe do garimpo: ofertas Do Muse + excluídas pelo Sidiney
+curl https://focoflownovo.vercel.app/api/muse/ofertas -H "Authorization: Bearer $SECRET"
+```
+
+Respostas: `criada:true` (nova), `existente:true` (contagem
+atualizada), `excluida:true` (ele excluiu; não reinserir). Dados que
+faltarem são puxados da Biblioteca/página de vendas; nada é inventado.
+
+Pré-requisito único: rodar a migração
+`supabase/migrations/20261008000025_minerador_automatico_do_claude.sql`
+no SQL Editor do Supabase (cria `facebook_profile_url`,
+`excluded_offers` e o hash do segredo). Antes disso o POST responde
+401 e o app continua funcionando (perfil derivado do link).
+
+## Reserva: link de importação (entra sozinho ao abrir logado)
+
+Se o POST falhar, gerar o link com a oferta dentro (JSON base64url);
+ao abrir logado ela entra em Do Muse sem toque de confirmação:
+
+`https://focoflownovo.vercel.app/ofertas-validadas?importar=<código>`
+
+Payload `validada`: `link` (Biblioteca), `nome`, `preco`,
+`paginaVendas`, `facebookPerfil`, `anuncios`, `desde`.
+Formato: `src/lib/offers/import-code.ts`.
+
+Oferta modelada pronta → sub-aba **Ofertas Validadas** (aguardando
+revisão dele): `?aba=validadas&importar=<código>`, payload `pronta`
+(`nome`, `pagina`, `copyPagina`, `copiesCriativos`, `criativos`,
+`original`, `notas`), ou POST `{"tipo":"pronta",...}`.
+
+## Card em Do Muse
+
+Gráfico em linha do histórico de anúncios com datas (sobe/desce
+conforme as observações), cadastrada em, rodando desde, dias
+rodando, contagem atual, prévia da página de vendas no card,
+botões Perfil no Facebook (criativos), Biblioteca de Anúncios,
+Página de vendas, Aprovar oferta (para modelar) e Excluir (com
+confirmação; registra exclusão anti-reinserção).
+
+<!-- histórico do fluxo anterior abaixo -->
+# Fluxo de ofertas do Muse no FocoFlow
+
 Como uma oferta minerada/modelada entra no FocoFlow sem enfraquecer a
 segurança (RLS) e sem o Muse precisar da senha/sessão do Sidiney.
 
