@@ -115,7 +115,11 @@ export function timeRangeParam(period: string, from?: string|null, to?: string|n
 /** Insights + status de um nível, nas contas pedidas. */
 export async function fetchMetaRows(level: MetaLevel, period: string, accountIds: string[], from?: string|null, to?: string|null): Promise<InsightRow[]> {
   const rows: InsightRow[] = [];
-  for (const account of META_ACCOUNTS.filter((a) => accountIds.includes(a.id))) {
+  // Contas ilimitadas: qualquer conta que o token enxerga (nova BM/conta
+  // aparece em Integrações > Anúncios e entra ao marcar o checkbox).
+  const accounts = accountIds.map((id) =>
+    META_ACCOUNTS.find((a) => a.id === id) ?? { id, name: `Conta ${id}`, product: "" });
+  for (const account of accounts) {
     const act = `act_${account.id}`;
     const fields = [
       "spend", "impressions", "reach", "frequency", "inline_link_clicks", "inline_link_click_ctr", "actions",
