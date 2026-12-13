@@ -6,7 +6,7 @@
 // adicionado à Tela de Início (iOS 16.4+).
 
 import { useCallback, useEffect, useState } from "react";
-import { Bell, BellRing, Send } from "lucide-react";
+import { Bell, BellRing, RefreshCw, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -81,6 +81,28 @@ export function PushActivate({ workspaceId }: { workspaceId: string }) {
     } finally { setBusy(false); }
   }
 
+  async function updateNotifications() {
+    setBusy(true);
+    try {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      for (const r of regs) {
+        const sub = await r.pushManager.getSubscription().catch(() => null);
+        if (sub) await sub.unsubscribe().catch(() => false);
+        await r.unregister();
+      }
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
+      await navigator.serviceWorker.ready;
+      toast.success("Notificações atualizadas! Toque em ativar de novo.");
+      setStatus("off");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não consegui atualizar.");
+    } finally { setBusy(false); }
+  }
+
   async function test() {
     setBusy(true);
     try {
@@ -129,6 +151,9 @@ export function PushActivate({ workspaceId }: { workspaceId: string }) {
         <Button size="sm" onClick={activate} disabled={busy || status === "unsupported"}>
           <Bell className="mr-1 h-4 w-4" />
           {status === "on" ? "Reativar notificações neste celular" : "Ativar notificações neste celular"}
+        </Button>
+        <Button size="sm" variant="outline" onClick={updateNotifications} disabled={busy}>
+          <RefreshCw className="mr-1 h-4 w-4" />Atualizar notificações
         </Button>
         <Button size="sm" variant="secondary" onClick={test} disabled={busy || status !== "on"}>
           <Send className="mr-1 h-4 w-4" />Enviar notificação de teste
