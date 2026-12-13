@@ -73,6 +73,7 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
   const [cloud, setCloud] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   const [preset, setPreset] = useState<Preset>("hoje");
+  const [produtoFiltro, setProdutoFiltro] = useState<string>("todos");
   const [from, setFrom] = useState(todaySP());
   const [to, setTo] = useState(todaySP());
   const [pendingImport, setPendingImport] = useState<TrafficRowInput[] | null>(null);
@@ -225,13 +226,46 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
     if (p === "tudo") { setFrom(""); setTo(""); }
   }
 
-  const filtered = useMemo(
+  const dateFiltered = useMemo(
     () =>
       rows
         .filter((r) => (!from || r.data >= from) && (!to || r.data <= to))
         .sort((a, b) => b.data.localeCompare(a.data) || a.produto.localeCompare(b.produto)),
     [rows, from, to],
   );
+
+  // Produtos presentes no período (produto = página de venda ativa na campanha)
+  const produtosNoPeriodo = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of dateFiltered) map.set(r.produto, (map.get(r.produto) ?? 0) + 1);
+    return [...map.entries()].map(([produto, linhas]) => ({ produto, linhas }))
+      .sort((a, b) => a.produto.localeCompare(b.produto));
+  }, [dateFiltered]);
+
+  const filtered = useMemo(
+    () => produtoFiltro === "todos" ? dateFiltered : dateFiltered.filter((r) => r.produto === produtoFiltro),
+    [dateFiltered, produtoFiltro],
+  );
+
+  // Subtotal por produto no período/filtro atual
+  const porProduto = useMemo(() => {
+    const map = new Map<string, TrafficRow[]>();
+    for (const r of filtered) map.set(r.produto, [...(map.get(r.produto) ?? []), r]);
+    return [...map.entries()].map(([produto, list]) => {
+      const gasto = sum(list, (r) => r.gasto);
+      const ic = sum(list, (r) => r.ic);
+      return {
+        produto, linhas: list.length, gasto,
+        imposto: sum(list, (r) => r.impostoMeta),
+        temImposto: hasAny(list, (r) => r.impostoMeta),
+        cliques: sum(list, (r) => r.cliques),
+        visitas: sum(list, (r) => r.visitas),
+        ic, custoPorIc: custoPorIc(gasto, ic),
+        compras: sum(list, (r) => r.compras),
+        faturamento: sum(list, (r) => r.faturamento),
+      };
+    }).sort((a, b) => b.gasto - a.gasto);
+  }, [filtered]);
 
   const totals = useMemo(() => {
     const gasto = sum(filtered, (r) => r.gasto);
@@ -422,7 +456,53 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
         <p className="mt-2 text-xs text-muted-foreground">
           Escolhe uma data (de = até) para ver só os números daquele dia.
         </p>
+        <div className="mt-4 border-t pt-3">
+          <p className="text-sm font-semibold">Produto <span className="font-normal text-muted-foreground">(página de venda ativa na campanha)</span></p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {produtosNoPeriodo.length === 0
+              ? "Nenhum produto neste período."
+              : `Produtos neste período: ${produtosNoPeriodo.map((p) => p.produto).join(" · ")}`}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant={produtoFiltro === "todos" ? "default" : "outline"}
+              onClick={() => setProdutoFiltro("todos")}>
+              Todos os produtos ({dateFiltered.length})
+            </Button>
+            {produtosNoPeriodo.map((p) => (
+              <Button key={p.produto} type="button" size="sm"
+                variant={produtoFiltro === p.produto ? "default" : "outline"}
+                onClick={() => setProdutoFiltro(p.produto)}>
+                {p.produto} ({p.linhas})
+              </Button>
+            ))}
+          </div>
+        </div>
       </Card>
+
+      {/* Subtotal por produto */}
+      {porProduto.length > 0 && (
+        <Card className="p-4">
+          <p className="font-semibold">Resumo por produto{produtoFiltro !== "todos" ? `: ${produtoFiltro}` : ""}</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {porProduto.map((p) => (
+              <div key={p.produto} className="rounded-xl border bg-secondary/30 p-3">
+                <p className="text-base font-bold">{p.produto}</p>
+                <p className="text-xs text-muted-foreground">{p.linhas} linha(s) no período</p>
+                <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+                  <div className="flex justify-between"><dt className="text-muted-foreground">Gasto</dt><dd className="font-semibold">{brl(p.gasto)}</dd></div>
+                  <div className="flex justify-between"><dt className="text-muted-foreground">Imposto Meta</dt><dd className="font-semibold">{p.temImposto ? brl(p.imposto) : "—"}</dd></div>
+                  <div className="flex justify-between"><dt className="text-muted-foreground">Cliques</dt><dd className="font-semibold">{intFmt(p.cliques)}</dd></div>
+                  <div className="flex justify-between"><dt className="text-muted-foreground">Visitas</dt><dd className="font-semibold">{intFmt(p.visitas)}</dd></div>
+                  <div className="flex justify-between"><dt className="text-muted-foreground">IC</dt><dd className="font-semibold">{intFmt(p.ic)}</dd></div>
+                  <div className="flex justify-between"><dt className="text-muted-foreground">Custo/IC</dt><dd className="font-semibold">{brl(p.custoPorIc)}</dd></div>
+                  <div className="flex justify-between"><dt className="text-muted-foreground">Compras</dt><dd className="font-semibold">{intFmt(p.compras)}</dd></div>
+                  <div className="flex justify-between"><dt className="text-muted-foreground">Faturamento</dt><dd className="font-semibold">{brl(p.faturamento)}</dd></div>
+                </dl>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {/* Totais do período */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -476,7 +556,7 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
                   <tr key={r.id} className="border-b last:border-0 hover:bg-secondary/40">
                     <td className="whitespace-nowrap px-3 py-3">{dateFmt(r.data)}</td>
                     <td className="px-3 py-3">
-                      <span className="font-medium">{r.produto}</span>
+                      <span className="text-base font-bold">{r.produto}</span>
                       {r.campanha && <span className="block text-xs text-muted-foreground">{r.campanha}</span>}
                       {r.notas && <span className="block text-xs text-muted-foreground">{r.notas}</span>}
                     </td>
@@ -507,7 +587,7 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
             </tbody>
             <tfoot>
               <tr className="border-t-2 bg-secondary/50 font-bold">
-                <td className="px-3 py-3" colSpan={2}>TOTAL DO PERÍODO</td>
+                <td className="px-3 py-3" colSpan={2}>TOTAL DO PERÍODO{produtoFiltro !== "todos" ? ` — ${produtoFiltro}` : porProduto.length ? ` — ${porProduto.map((p) => p.produto).join(" · ")}` : ""}</td>
                 <td className="whitespace-nowrap px-3 py-3">{brl(totals.gasto)}</td>
                 <td className="whitespace-nowrap px-3 py-3">{totals.temImposto ? brl(totals.imposto) : "—"}</td>
                 <td className="px-3 py-3">{intFmt(totals.cliques)}</td>
