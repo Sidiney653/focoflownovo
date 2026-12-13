@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "FocoFlow",
-    short_name: "FocoFlow",
+    name: "⚡",
+    short_name: "⚡",
     description: "Produtividade, tarefas e organização de equipe em um só lugar.",
     lang: "pt-BR",
     start_url: "/dashboard",
@@ -14,13 +14,12 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: "#0d0f13",
     categories: ["productivity", "business"],
     icons: [
-      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
-      { src: "/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
-    ],
+      { src: "/api/push/icon?v=3", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/api/push/icon?v=3", sizes: "192x192", type: "image/png", purpose: "maskable" },
+          ],
     shortcuts: [
-      { name: "Minhas tarefas", url: "/tarefas?atalho=minhas", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
-      { name: "Equipe", url: "/equipe", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "Minhas tarefas", url: "/tarefas?atalho=minhas", icons: [{ src: "/api/push/icon?v=3", sizes: "192x192" }] },
+      { name: "Equipe", url: "/equipe", icons: [{ src: "/api/push/icon?v=3", sizes: "192x192" }] },
     ],
   };
 }
