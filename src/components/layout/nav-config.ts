@@ -21,7 +21,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Finanças", href: "/financas", icon: Wallet, available: true },
   { label: "Dívidas", href: "/dividas", icon: CreditCard, available: true },
   { label: "Central do Gestor", href: "/central-do-gestor", icon: Briefcase, available: true },
-  { label: "Ofertas Validadas", href: "/ofertas-validadas", icon: BadgeCheck, available: true },
+  { label: "Ofertas Mineradas", href: "/ofertas-validadas", icon: BadgeCheck, available: true },
   { label: "Mapa de Funil", href: "/mapa-de-funil", icon: Workflow, available: true },
   { label: "Radar de Anúncios", href: "/radar", icon: Radar, available: true },
   { label: "Metas", href: "/metas", icon: Target, available: true },
