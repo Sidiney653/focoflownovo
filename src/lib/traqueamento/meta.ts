@@ -36,6 +36,9 @@ export interface InsightRow {
   sales: number;
   pending: number;
   revenue: number; // BRL
+  budget: number | null; // orçamento diário BRL (null = CBO/desconhecido)
+  refunded: number;
+  chargebacks: number;
 }
 
 export const metaToken = () => process.env.META_ACCESS_TOKEN || null;
@@ -103,12 +106,13 @@ export async function fetchMetaRows(level: MetaLevel, period: string, accountIds
     const data = Array.isArray(insights.data) ? (insights.data as Record<string, unknown>[]) : [];
 
     // Status real dos objetos (insights não traz status).
-    const statusById = new Map<string, { status: string; effective: string }>();
+    const statusById = new Map<string, { status: string; effective: string; budget: number | null }>();
     if (level !== "account") {
       const edge = level === "campaign" ? "campaigns" : level === "adset" ? "adsets" : "ads";
-      const objs = await graphGet(`${act}/${edge}`, { fields: "id,status,effective_status", limit: "500" });
+      const objs = await graphGet(`${act}/${edge}`, { fields: "id,status,effective_status,daily_budget,lifetime_budget", limit: "500" });
       for (const o of (Array.isArray(objs.data) ? objs.data : []) as Record<string, unknown>[]) {
-        statusById.set(String(o.id), { status: String(o.status ?? ""), effective: String(o.effective_status ?? "") });
+        const db = num(o.daily_budget);
+      statusById.set(String(o.id), { status: String(o.status ?? ""), effective: String(o.effective_status ?? ""), budget: db > 0 ? db / 100 : null });
       }
     }
 
@@ -142,11 +146,26 @@ export async function fetchMetaRows(level: MetaLevel, period: string, accountIds
         clicks: num(d.inline_link_clicks),
         ctr: num(d.inline_link_click_ctr),
         pageViews: actionValue(d.actions, ["landing_page_view"]),
-        ic: 0, sales: 0, pending: 0, revenue: 0, // Hotmart entra no merge da rota
+        ic: 0, sales: 0, pending: 0, revenue: 0, budget: st?.budget ?? null, refunded: 0, chargebacks: 0, // Hotmart entra no merge
       });
     }
   }
   return rows;
+}
+
+export async function graphPostBudget(id: string, dailyBudgetBrl: number): Promise<void> {
+  const token = metaToken();
+  if (!token) throw new Error("META_ACCESS_TOKEN não configurado");
+  const body = new URLSearchParams({
+    daily_budget: String(Math.max(100, Math.round(dailyBudgetBrl * 100))),
+    access_token: token,
+  });
+  const res = await fetch(`${GRAPH}/${id}`, { method: "POST", body, cache: "no-store" });
+  const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok || json.success === false) {
+    const err = (json.error ?? {}) as Record<string, unknown>;
+    throw new Error(typeof err.message === "string" ? err.message : `Meta API ${res.status}`);
+  }
 }
 
 export function blank(id: string, name: string, accountName: string, product: string): InsightRow {
@@ -154,6 +173,6 @@ export function blank(id: string, name: string, accountName: string, product: st
     id, name, accountId: id, accountName, product,
     status: null, effectiveStatus: null, campaignName: null, adsetName: null,
     spend: 0, impressions: 0, clicks: 0, ctr: 0, pageViews: 0,
-    ic: 0, sales: 0, pending: 0, revenue: 0,
+    ic: 0, sales: 0, pending: 0, revenue: 0, budget: null, refunded: 0, chargebacks: 0,
   };
 }
