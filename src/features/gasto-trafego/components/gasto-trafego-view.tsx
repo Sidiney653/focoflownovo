@@ -22,7 +22,7 @@ import { createClient } from "@/lib/supabase/client";
 import {
   decodeTrafficImportCode, sanitizeTrafficRow, toDbRow, type TrafficRowInput,
 } from "@/lib/trafego/import-code";
-import { SEED_MES_2026_12, SEED_MES_FLAG, HOTMART_MES_2026_12 } from "@/lib/trafego/seed-mes-2026-12";
+import { SEED_MES_2026_12, SEED_MES_FLAG, HOTMART_SEED_2026_12, HOTMART_SEED_FLAG, COTACAO_USD_BRL, type HotmartSaleInput } from "@/lib/trafego/seed-mes-2026-12";
 
 interface TrafficRow extends TrafficRowInput {
   id: string;
@@ -71,6 +71,8 @@ const EMPTY_FORM = {
 
 export function GastoTrafegoView({ workspaceId, userId }: Props) {
   const [rows, setRows] = useState<TrafficRow[]>([]);
+  const [hotmartRows, setHotmartRows] = useState<HotmartSaleInput[]>(HOTMART_SEED_2026_12);
+  const [hotmartCloud, setHotmartCloud] = useState<boolean | null>(null);
   const [cloud, setCloud] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   const [preset, setPreset] = useState<Preset>("30d");
@@ -121,6 +123,21 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
         }
       }
     } catch { /* tenta de novo na próxima abertura */ }
+    // Vendas Hotmart dia a dia: seed sobe sozinho; sem a tabela, usa o embutido.
+    try {
+      if (!localStorage.getItem(HOTMART_SEED_FLAG)) {
+        const { error: hSeedError } = await supabase.from("hotmart_sales").upsert(
+          HOTMART_SEED_2026_12.map((r) => ({ workspace_id: workspaceId, created_by: userId, sale_date: r.data, product: r.produto, sales_count: r.vendas, revenue_usd: r.usd, source: "hotmart" })),
+          { onConflict: "workspace_id,sale_date,product" },
+        );
+        if (!hSeedError) localStorage.setItem(HOTMART_SEED_FLAG, "1");
+      }
+      const { data: hData, error: hError } = await supabase.from("hotmart_sales").select("*").eq("workspace_id", workspaceId);
+      if (!hError && hData && hData.length) {
+        setHotmartCloud(true);
+        setHotmartRows((hData as Record<string, unknown>[]).map((r) => ({ data: String(r.sale_date), produto: String(r.product), vendas: Number(r.sales_count), usd: Number(r.revenue_usd) })));
+      } else setHotmartCloud(false);
+    } catch { setHotmartCloud(false); }
     const { data, error } = await supabase
       .from("traffic_reports")
       .select("*")
@@ -249,12 +266,18 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
   );
 
   // Produtos presentes no período (produto = página de venda ativa na campanha)
+  // Filtro de data vale para TUDO: tráfego, totais, resumo por produto e Hotmart.
+  const hotmartDateFiltered = useMemo(
+    () => hotmartRows.filter((r) => (!from || r.data >= from) && (!to || r.data <= to)),
+    [hotmartRows, from, to],
+  );
   const produtosNoPeriodo = useMemo(() => {
     const map = new Map<string, number>();
     for (const r of dateFiltered) map.set(r.produto, (map.get(r.produto) ?? 0) + 1);
+    for (const r of hotmartDateFiltered) if (!map.has(r.produto)) map.set(r.produto, 0);
     return [...map.entries()].map(([produto, linhas]) => ({ produto, linhas }))
       .sort((a, b) => a.produto.localeCompare(b.produto));
-  }, [dateFiltered]);
+  }, [dateFiltered, hotmartDateFiltered]);
 
   // Se trocar a data e o produto escolhido não estiver no novo período,
   // volta para "todos" — o filtro de data sempre mostra os números dele.
@@ -270,12 +293,25 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
   );
 
   // Subtotal por produto no período/filtro atual
+  const hotmartFiltered = useMemo(
+    () => produtoFiltro === "todos" ? hotmartDateFiltered : hotmartDateFiltered.filter((r) => r.produto === produtoFiltro),
+    [hotmartDateFiltered, produtoFiltro],
+  );
+  const hotmartTotals = useMemo(() => {
+    const vendas = hotmartFiltered.reduce((a, r) => a + r.vendas, 0);
+    const usd = hotmartFiltered.reduce((a, r) => a + r.usd, 0);
+    return { vendas, usd, brl: usd * COTACAO_USD_BRL };
+  }, [hotmartFiltered]);
   const porProduto = useMemo(() => {
     const map = new Map<string, TrafficRow[]>();
     for (const r of filtered) map.set(r.produto, [...(map.get(r.produto) ?? []), r]);
+    for (const r of hotmartFiltered) if (!map.has(r.produto)) map.set(r.produto, []);
     return [...map.entries()].map(([produto, list]) => {
       const gasto = sum(list, (r) => r.gasto);
       const ic = sum(list, (r) => r.ic);
+      const h = hotmartFiltered.filter((r) => r.produto === produto);
+      const vendas = h.reduce((a, r) => a + r.vendas, 0);
+      const usd = h.reduce((a, r) => a + r.usd, 0);
       return {
         produto, linhas: list.length, gasto,
         imposto: sum(list, (r) => r.impostoMeta),
@@ -283,11 +319,10 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
         cliques: sum(list, (r) => r.cliques),
         visitas: sum(list, (r) => r.visitas),
         ic, custoPorIc: custoPorIc(gasto, ic),
-        compras: sum(list, (r) => r.compras),
-        faturamento: sum(list, (r) => r.faturamento),
+        vendas, usd, brl: usd * COTACAO_USD_BRL,
       };
-    }).sort((a, b) => b.gasto - a.gasto);
-  }, [filtered]);
+    }).sort((a, b) => b.gasto - a.gasto || b.usd - a.usd);
+  }, [filtered, hotmartFiltered]);
 
   const totals = useMemo(() => {
     const gasto = sum(filtered, (r) => r.gasto);
@@ -472,7 +507,7 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
           </div>
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
-          Escolhe uma data (de = até) para ver só os números daquele dia.
+          Escolhe uma data (de = até) para ver só os números daquele dia — filtra tudo: tráfego, totais, resumo por produto e vendas Hotmart.
         </p>
         <div className="mt-4 border-t pt-3">
           <p className="text-sm font-semibold">Produto <span className="font-normal text-muted-foreground">(página de venda ativa na campanha)</span></p>
@@ -513,6 +548,9 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
                   <div className="flex justify-between"><dt className="text-muted-foreground">Visitas</dt><dd className="font-semibold">{intFmt(p.visitas)}</dd></div>
                   <div className="flex justify-between"><dt className="text-muted-foreground">IC</dt><dd className="font-semibold">{intFmt(p.ic)}</dd></div>
                   <div className="flex justify-between"><dt className="text-muted-foreground">Custo/IC</dt><dd className="font-semibold">{brl(p.custoPorIc)}</dd></div>
+                  <div className="flex justify-between"><dt className="text-muted-foreground">Vendas Hotmart</dt><dd className="font-semibold">{intFmt(p.vendas)}</dd></div>
+                  <div className="flex justify-between"><dt className="text-muted-foreground">Faturamento US$</dt><dd className="font-semibold">US$ {p.usd.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</dd></div>
+                  <div className="flex justify-between"><dt className="text-muted-foreground">Faturamento R$</dt><dd className="font-semibold">≈ {brl(p.brl)}</dd></div>
                 </dl>
               </div>
             ))}
@@ -520,16 +558,16 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
         </Card>
       )}
 
-      {/* Hotmart do mês + lucro cruzando com o gasto do período */}
+      {/* Hotmart do período filtrado + lucro cruzando com o gasto do período */}
       <Card className="border-emerald-500/50 bg-emerald-500/5 p-4">
-        <p className="font-semibold">Hotmart — mês 01 a 13/12/2026</p>
+        <p className="font-semibold">Hotmart — período filtrado{produtoFiltro !== "todos" ? `: ${produtoFiltro}` : ""}</p>
         <div className="mt-2 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-          <div><p className="text-xs uppercase text-muted-foreground">Vendas</p><p className="text-lg font-bold">{HOTMART_MES_2026_12.vendas}</p></div>
-          <div><p className="text-xs uppercase text-muted-foreground">Faturamento US$</p><p className="text-lg font-bold">US$ {HOTMART_MES_2026_12.usd.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</p></div>
-          <div><p className="text-xs uppercase text-muted-foreground">Faturamento R$</p><p className="text-lg font-bold">≈ {brl(HOTMART_MES_2026_12.brl)}</p></div>
-          <div><p className="text-xs uppercase text-muted-foreground">Lucro (período)</p><p className={`text-lg font-bold ${HOTMART_MES_2026_12.brl - totals.custoTotal < 0 ? "text-destructive" : "text-success"}`}>≈ {brl(HOTMART_MES_2026_12.brl - totals.custoTotal)}</p></div>
+          <div><p className="text-xs uppercase text-muted-foreground">Vendas</p><p className="text-lg font-bold">{hotmartTotals.vendas}</p></div>
+          <div><p className="text-xs uppercase text-muted-foreground">Faturamento US$</p><p className="text-lg font-bold">US$ {hotmartTotals.usd.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</p></div>
+          <div><p className="text-xs uppercase text-muted-foreground">Faturamento R$</p><p className="text-lg font-bold">≈ {brl(hotmartTotals.brl)}</p></div>
+          <div><p className="text-xs uppercase text-muted-foreground">Lucro (período)</p><p className={`text-lg font-bold ${hotmartTotals.brl - totals.custoTotal < 0 ? "text-destructive" : "text-success"}`}>≈ {brl(hotmartTotals.brl - totals.custoTotal)}</p></div>
         </div>
-        <p className="mt-1 text-xs text-muted-foreground">Cotação R$ {HOTMART_MES_2026_12.cotacao.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}/US$. Lucro = faturamento Hotmart − (gasto + imposto do Meta do período filtrado).</p>
+        <p className="mt-1 text-xs text-muted-foreground">Cotação R$ {COTACAO_USD_BRL.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}/US$. Lucro = faturamento Hotmart do período − (gasto + imposto do Meta do período).{hotmartCloud === false ? " Vendas Hotmart exibidas do relatório embutido até rodar o SQL da tabela hotmart_sales." : ""}</p>
       </Card>
 
       {/* Totais do período */}
