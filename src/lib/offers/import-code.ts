@@ -24,6 +24,11 @@ export type MuseImportPayload =
       /** Link da Biblioteca de Anúncios (perfil da oferta minerada). */
       link: string;
       nome?: string;
+      preco?: string;
+      paginaVendas?: string;
+      facebookPerfil?: string;
+      anuncios?: number;
+      desde?: string; // YYYY-MM-DD
     }
   | {
       v: 1;
@@ -86,7 +91,16 @@ export function decodeImportCode(raw: string): MuseImportPayload | null {
     if (data.tipo === "validada") {
       const link = url(data.link);
       if (!link) return null;
-      return { v: 1, tipo: "validada", link, nome: str(data.nome, 160) || undefined };
+      const anuncios = typeof data.anuncios === "number" && data.anuncios >= 0 ? Math.floor(data.anuncios) : undefined;
+      const desde = typeof data.desde === "string" && /^\d{4}-\d{2}-\d{2}$/.test(data.desde) ? data.desde : undefined;
+      return {
+        v: 1, tipo: "validada", link,
+        nome: str(data.nome, 160) || undefined,
+        preco: str(data.preco, 30) || undefined,
+        paginaVendas: url(data.paginaVendas) || undefined,
+        facebookPerfil: url(data.facebookPerfil) || undefined,
+        anuncios, desde,
+      };
     }
     if (data.tipo === "pronta") {
       const nome = str(data.nome, 160);
