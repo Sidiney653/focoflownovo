@@ -16,6 +16,8 @@ export interface HotmartEventRow {
   currency: string | null;
   buyer_name: string | null;
   buyer_email_masked: string | null;
+  payment_type: string | null;
+  country: string | null;
   utm_source: string | null;
   utm_medium: string | null;
   utm_campaign: string | null;
@@ -53,7 +55,7 @@ function scrubRaw(body: Record<string, unknown>): Record<string, unknown> {
   const data = obj(clone.data);
   const buyer = obj(data.buyer);
   if (Object.keys(buyer).length) {
-    data.buyer = { name: buyer.name ?? null };
+    data.buyer = { name: buyer.name ?? null, address: { country: obj(buyer.address).country ?? null } };
     clone.data = data;
   }
   return clone;
@@ -83,6 +85,8 @@ export function parseHotmartWebhook(body: unknown): HotmartEventRow | null {
   const buyer = obj(data.buyer);
   const price = obj(purchase.price);
   const tracking = obj(purchase.tracking);
+  const payment = obj(purchase.payment);
+  const buyerAddress = obj(buyer.address);
 
   const eventType = str(root.event, 80) ?? str(purchase.status, 80);
   const transaction = str(purchase.transaction, 80);
@@ -112,6 +116,8 @@ export function parseHotmartWebhook(body: unknown): HotmartEventRow | null {
     currency: currency && currency.length === 3 ? currency : null,
     buyer_name: str(buyer.name, 160),
     buyer_email_masked: maskEmail(str(buyer.email)),
+    payment_type: str(payment.type, 40)?.toUpperCase() ?? str(purchase.payment_type, 40)?.toUpperCase() ?? null,
+    country: str(buyerAddress.country, 60) ?? str(buyer.country, 60) ?? null,
     ...parseUtms(sck, source),
     sck,
     is_test: /TEST/i.test(eventType) || /^TEST/i.test(transaction),
