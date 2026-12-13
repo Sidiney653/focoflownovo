@@ -4,7 +4,7 @@ import { getSessionContext } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { listOffers } from "@/services/offers.service";
 
-export const metadata: Metadata = { title: "Ofertas Validadas" };
+export const metadata: Metadata = { title: "Ofertas Mineradas" };
 
 export default async function OfertasValidadasPage() {
   const ctx = await getSessionContext();
