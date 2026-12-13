@@ -61,17 +61,28 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "Workspace não encontrado." }, { status: 404 });
   }
 
-  const { error: insertError } = await admin.from("hotmart_events").insert({
+  let { error: insertError } = await admin.from("hotmart_events").insert({
     workspace_id: workspace.id,
     ...event,
   });
+  if (insertError && /payment_type|country/.test(insertError.message)) {
+    // Migration 0022 ainda não rodada: grava sem as colunas novas.
+    const { payment_type: _p, country: _c, ...rest } = event;
+    ({ error: insertError } = await admin.from("hotmart_events").insert({
+      workspace_id: workspace.id,
+      ...rest,
+    }));
+  }
   if (insertError) {
     if (insertError.code === "23505") return NextResponse.json({ ok: true, duplicate: true });
     return NextResponse.json({ ok: false, error: insertError.message }, { status: 502 });
   }
 
   // Agregado diário em hotmart_sales (mesma tabela da aba de tráfego).
-  const isApproved = APPROVED_EVENTS.includes(event.event_type);
+  // Cada order bump/upsell é transação própria: entra separado por
+  // produto. PURCHASE_COMPLETE vem depois do APPROVED na mesma
+  // transação, então só o APPROVED soma (senão contaria 2x).
+  const isApproved = event.event_type === "PURCHASE_APPROVED";
   const isReversal = REVERSAL_EVENTS.includes(event.event_type);
   if (!event.is_test && event.product_name && (isApproved || isReversal)) {
     const saleDate = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" })
