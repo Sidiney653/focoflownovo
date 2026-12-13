@@ -1,7 +1,7 @@
 /* FocoFlow service worker: apenas página offline.
    Não armazena dados da API nem páginas autenticadas em cache (privacidade). */
-const CACHE = "focoflow-shell-v2";
-const OFFLINE_ASSETS = ["/offline.html", "/icons/icon-192.png"];
+const CACHE = "focoflow-shell-v3";
+const OFFLINE_ASSETS = ["/offline.html", "/api/push/icon?v=3"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(OFFLINE_ASSETS)).then(() => self.skipWaiting()));
@@ -23,12 +23,12 @@ self.addEventListener("fetch", (event) => {
 self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
-  const title = data.title || "Venda Aprovada";
+  const title = data.title || "Venda Aprovada!";
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || "",
-      icon: "/api/push/icon",
-      badge: "/api/push/icon",
+      icon: data.icon || "https://focoflownovo.vercel.app/api/push/icon?v=3",
+      badge: data.badge || "https://focoflownovo.vercel.app/api/push/badge?v=3",
       tag: data.tag || "focoflow-traqueamento",
       renotify: true,
       vibrate: [200, 100, 200],
@@ -52,3 +52,5 @@ self.addEventListener("notificationclick", (event) => {
     }),
   );
 });
+
+self.addEventListener("message",(e)=>{if(e.data&&e.data.type==="SKIP_WAITING")self.skipWaiting();});
