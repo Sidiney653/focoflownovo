@@ -63,3 +63,35 @@ export const SEED_MES_2026_12: TrafficRowInput[] = RAW.map(([data,produto,campan
 
 // Hotmart mês 01-13/12/2026 (vendas/faturamento vêm da Hotmart, não da Utmify)
 export const HOTMART_MES_2026_12 = { vendas: 35, usd: 198.51, brl: 1141.43, cotacao: 5.75 };
+
+// Hotmart dia a dia por produto 01-13/12/2026 (vendas/faturamento da Hotmart)
+export const HOTMART_SEED_FLAG = "focoflow-seed-hotmart-2026-12-v2";
+export const COTACAO_USD_BRL = 5.75;
+export interface HotmartSaleInput { data: string; produto: string; vendas: number; usd: number; }
+const HOTMART_RAW: [string,string,number,number][] = [
+  ["2026-12-01", "Atelier de Tabletas - Recetario Edición Premium", 2, 12.56],
+  ["2026-12-01", "Bombones y Trufas - Recetario", 1, 4.41],
+  ["2026-12-01", "Moldes de Cajas - Plantillas para Imprimir", 1, 4.41],
+  ["2026-12-02", "Atelier de Tabletas - Recetario Edición Premium", 4, 24.99],
+  ["2026-12-02", "Barras Rellenas - Recetario", 3, 13.31],
+  ["2026-12-02", "Bombones y Trufas - Recetario", 1, 4.40],
+  ["2026-12-02", "Colección Navidad - Recetario", 1, 4.42],
+  ["2026-12-02", "Moldes de Cajas - Plantillas para Imprimir", 1, 4.42],
+  ["2026-12-03", "Atelier de Tabletas - Recetario Edición Premium", 2, 12.43],
+  ["2026-12-03", "Moldes de Cajas - Plantillas para Imprimir", 1, 4.45],
+  ["2026-12-04", "Atelier de Tabletas - Recetario Edición Premium", 1, 6.27],
+  ["2026-12-05", "Atelier de Tabletas - Recetario Edición Premium", 2, 12.46],
+  ["2026-12-06", "Atelier de Tabletas - Recetario Edición Premium", 2, 12.45],
+  ["2026-12-07", "20 Recetas de Cheesecakes para Vender", 1, 4.38],
+  ["2026-12-07", "Bases de Pastelería Profesional", 1, 6.20],
+  ["2026-12-07", "Rebanadas de Pastel PRO", 1, 14.33],
+  ["2026-12-08", "Bases de Pastelería Profesional", 1, 6.22],
+  ["2026-12-10", "Mundo de las Cápsulas", 1, 10.71],
+  ["2026-12-10", "Rebanadas de Pastel PRO", 1, 4.40],
+  ["2026-12-11", "20 Recetas de Cheesecakes para Vender", 1, 4.34],
+  ["2026-12-11", "Rebanadas de Pastel PRO", 3, 13.21],
+  ["2026-12-12", "Bebidas Frías", 1, 4.58],
+  ["2026-12-12", "Cajas y Regalos", 1, 4.58],
+  ["2026-12-12", "Mundo de las Cápsulas", 1, 4.58],
+];
+export const HOTMART_SEED_2026_12: HotmartSaleInput[] = HOTMART_RAW.map(([data,produto,vendas,usd]) => ({ data, produto, vendas, usd }));
