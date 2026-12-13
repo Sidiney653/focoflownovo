@@ -1,0 +1,97 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { timingSafeEqual } from "node:crypto";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { parseHotmartWebhook, APPROVED_EVENTS, REVERSAL_EVENTS } from "@/lib/traqueamento/hotmart";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+/**
+ * Webhook da Hotmart (traqueamento próprio do Sidiney).
+ * URL para colar na Hotmart (Ferramentas → Webhook):
+ *   https://focoflownovo.vercel.app/api/hotmart/webhook
+ * Segurança: se HOTMART_HOTTOK existir na Vercel, o hottok do payload
+ * (ou header x-hotmart-hottok) precisa bater; sem a variável, aceita e
+ * grava (configurar o hottok é o passo recomendado). Escrita via
+ * service role; a tabela hotmart_events não aceita escrita de usuário.
+ * Eventos de teste (event/transaction com TEST) são gravados marcados
+ * is_test e nunca entram nos totais nem em hotmart_sales.
+ */
+
+export async function GET() {
+  return NextResponse.json({
+    ok: true,
+    service: "focoflow-hotmart-webhook",
+    configured: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
+    hottokProtected: Boolean(process.env.HOTMART_HOTTOK),
+  });
+}
+
+function hottokOk(request: NextRequest, body: Record<string, unknown>): boolean {
+  const expected = process.env.HOTMART_HOTTOK;
+  if (!expected) return true;
+  const given = request.headers.get("x-hotmart-hottok") ?? (typeof body.hottok === "string" ? body.hottok : "");
+  if (!given || given.length !== expected.length) return false;
+  return timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+}
+
+export async function POST(request: NextRequest) {
+  const admin = createAdminClient();
+  if (!admin) {
+    return NextResponse.json({ ok: false, error: "Falta SUPABASE_SERVICE_ROLE_KEY na Vercel." }, { status: 503 });
+  }
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ ok: false, error: "JSON inválido." }, { status: 400 });
+  }
+  if (!hottokOk(request, body)) {
+    return NextResponse.json({ ok: false, error: "hottok inválido." }, { status: 401 });
+  }
+  const event = parseHotmartWebhook(body);
+  if (!event) {
+    // 200 para a Hotmart não ficar reenviando evento que não sabemos ler.
+    return NextResponse.json({ ok: true, ignored: true });
+  }
+
+  const { data: workspace } = await admin
+    .from("workspaces").select("id").order("created_at", { ascending: true }).limit(1).maybeSingle();
+  if (!workspace?.id) {
+    return NextResponse.json({ ok: false, error: "Workspace não encontrado." }, { status: 404 });
+  }
+
+  const { error: insertError } = await admin.from("hotmart_events").insert({
+    workspace_id: workspace.id,
+    ...event,
+  });
+  if (insertError) {
+    if (insertError.code === "23505") return NextResponse.json({ ok: true, duplicate: true });
+    return NextResponse.json({ ok: false, error: insertError.message }, { status: 502 });
+  }
+
+  // Agregado diário em hotmart_sales (mesma tabela da aba de tráfego).
+  const isApproved = APPROVED_EVENTS.includes(event.event_type);
+  const isReversal = REVERSAL_EVENTS.includes(event.event_type);
+  if (!event.is_test && event.product_name && (isApproved || isReversal)) {
+    const saleDate = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" })
+      .format(event.event_at ? new Date(event.event_at) : new Date());
+    const usd = event.currency === "USD" ? (event.value ?? 0) : 0;
+    const { data: existing } = await admin.from("hotmart_sales")
+      .select("sales_count,revenue_usd")
+      .eq("workspace_id", workspace.id).eq("sale_date", saleDate).eq("product", event.product_name)
+      .maybeSingle();
+    const delta = isApproved ? 1 : -1;
+    await admin.from("hotmart_sales").upsert({
+      workspace_id: workspace.id,
+      sale_date: saleDate,
+      product: event.product_name,
+      sales_count: Math.max(0, (existing?.sales_count ?? 0) + delta),
+      revenue_usd: Math.max(0, Math.round(((existing?.revenue_usd ?? 0) + delta * usd) * 100) / 100),
+      source: "hotmart",
+      notes: "Webhook Hotmart (traqueamento)",
+    }, { onConflict: "workspace_id,sale_date,product" });
+  }
+
+  return NextResponse.json({ ok: true, event: event.event_type, test: event.is_test });
+}
