@@ -1,35 +1,60 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { pullOfferDataFromLibrary } from "@/lib/offers/auto-pull";
+import { facebookProfileFromLibraryLink } from "@/services/offers.service";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Inserção automática do Muse (opcional, desligada por padrão).
+ * Inserção automática do Minerador/Muse em Ofertas Validadas > Do Muse.
  *
- * Só funciona se as variáveis abaixo existirem na Vercel:
- *   MUSE_IMPORT_SECRET       — segredo compartilhado (header Authorization: Bearer ...)
- *   SUPABASE_SERVICE_ROLE_KEY — já usada pelo Radar
- * Sem elas, responde 503 e nada é gravado. O caminho que já funciona
- * sem nenhuma chave é o link de importação de um toque
- * (docs/FLUXO-OFERTAS-MUSE.md). A RLS das tabelas não muda: esta rota
- * é o único caminho de servidor, protegido pelo segredo.
+ * Regra do Sidiney (2026-12-13): TODA oferta minerada sobe sozinha para
+ * a sub-aba "Do Muse" — sem ele aprovar nem tocar link para entrar.
+ * A aprovação dele é para modelar, não para entrar.
  *
- * POST { "tipo": "validada", "link": "<Biblioteca de Anúncios>", "nome"?: "..." }
- * POST { "tipo": "pronta", "nome": "...", "pagina"?: "...", "copyPagina"?: "...",
- *        "copiesCriativos"?: "...", "criativos"?: [{ "label": "...", "url": "..." }],
- *        "original"?: "...", "notas"?: "..." }
+ * Autenticação (Authorization: Bearer <segredo>), uma das duas:
+ *   1. MUSE_IMPORT_SECRET na Vercel, ou
+ *   2. hash SHA-256 do segredo em public.muse_import_config
+ *      (migração 0025; só service role lê a tabela).
+ * Sem nenhuma das duas, responde 503 e nada é gravado. A RLS das
+ * tabelas não muda: esta rota é o único caminho de servidor.
+ *
+ * POST { "tipo": "validada", "link": "<Biblioteca>", "nome"?, "preco"?,
+ *        "paginaVendas"?, "facebookPerfil"?, "anuncios"?, "desde"? }
+ *   - Oferta nova: entra em Do Muse (approved=false) com os dados
+ *     enviados; o que faltar é puxado da Biblioteca/página de vendas.
+ *   - Oferta já cadastrada (mesmo link): atualiza contagem e grava
+ *     observação de hoje — o gráfico sobe/desce conforme oscila.
+ *   - Oferta excluída pelo Sidiney (excluded_offers): NÃO volta.
+ * POST { "tipo": "observacao", "link": "...", "anuncios": 250, "data"? }
+ *   - Atualiza a contagem de uma oferta já cadastrada + observação.
+ * POST { "tipo": "pronta", ... } — oferta modelada (fluxo existente).
+ * GET  — lista links excluídos e ofertas Do Muse cadastradas
+ *        (dedupe do garimpo).
  */
 
-function authorized(request: NextRequest): boolean {
-  const secret = process.env.MUSE_IMPORT_SECRET;
-  if (!secret) return false;
+type Admin = NonNullable<ReturnType<typeof createAdminClient>>;
+
+async function authorized(request: NextRequest, admin: Admin): Promise<boolean> {
   const header = request.headers.get("authorization") ?? "";
   const given = header.startsWith("Bearer ") ? header.slice(7) : "";
-  if (!given || given.length !== secret.length) return false;
-  return timingSafeEqual(Buffer.from(given), Buffer.from(secret));
+  if (!given) return false;
+  const envSecret = process.env.MUSE_IMPORT_SECRET;
+  if (envSecret && given.length === envSecret.length &&
+      timingSafeEqual(Buffer.from(given), Buffer.from(envSecret))) {
+    return true;
+  }
+  const { data } = await admin
+    .from("muse_import_config")
+    .select("secret_hash")
+    .eq("id", 1)
+    .maybeSingle();
+  const stored = (data?.secret_hash as string) ?? "";
+  if (!/^[0-9a-f]{64}$/.test(stored)) return false;
+  const hash = createHash("sha256").update(given).digest("hex");
+  return timingSafeEqual(Buffer.from(hash), Buffer.from(stored));
 }
 
 const str = (v: unknown, max: number): string =>
@@ -38,33 +63,13 @@ const url = (v: unknown): string => {
   const s = str(v, 2000);
   return /^https?:\/\//i.test(s) ? s : "";
 };
+const count = (v: unknown): number | undefined =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : undefined;
+const dateOnly = (v: unknown): string | undefined =>
+  typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined;
+const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 
-export async function POST(request: NextRequest) {
-  if (!process.env.MUSE_IMPORT_SECRET) {
-    return NextResponse.json(
-      { ok: false, error: "Importação automática desligada: falta MUSE_IMPORT_SECRET na Vercel. Use o link de importação de um toque." },
-      { status: 503 },
-    );
-  }
-  if (!authorized(request)) {
-    return NextResponse.json({ ok: false, error: "Não autorizado." }, { status: 401 });
-  }
-  const admin = createAdminClient();
-  if (!admin) {
-    return NextResponse.json(
-      { ok: false, error: "Falta SUPABASE_SERVICE_ROLE_KEY na Vercel." },
-      { status: 503 },
-    );
-  }
-
-  let body: Record<string, unknown>;
-  try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
-    return NextResponse.json({ ok: false, error: "JSON inválido." }, { status: 400 });
-  }
-
-  // Workspace: o informado ou o mais antigo (conta pessoal do Sidiney).
+async function resolveWorkspace(admin: Admin, body: Record<string, unknown>): Promise<string> {
   let workspaceId = str(body.workspaceId, 64);
   if (!workspaceId) {
     const { data } = await admin
@@ -75,55 +80,158 @@ export async function POST(request: NextRequest) {
       .maybeSingle();
     workspaceId = (data?.id as string) ?? "";
   }
+  return workspaceId;
+}
+
+async function recordObservation(admin: Admin, offerId: string, adCount: number, on: string) {
+  await admin.from("offer_observations").upsert(
+    { offer_id: offerId, observed_on: on, ad_count: adCount },
+    { onConflict: "offer_id,observed_on" },
+  );
+  await admin.from("offers").update({ ad_count: adCount }).eq("id", offerId);
+}
+
+export async function GET(request: NextRequest) {
+  const admin = createAdminClient();
+  if (!admin) return NextResponse.json({ ok: false, error: "Falta SUPABASE_SERVICE_ROLE_KEY na Vercel." }, { status: 503 });
+  if (!(await authorized(request, admin))) {
+    return NextResponse.json({ ok: false, error: "Não autorizado (segredo ausente ou migração 0025 não rodada)." }, { status: 401 });
+  }
+  const workspaceId = await resolveWorkspace(admin, {});
+  const [{ data: offers }, { data: excluded }] = await Promise.all([
+    admin.from("offers").select("id, name, link, ad_count, ads_started_on, origin")
+      .eq("workspace_id", workspaceId).eq("origin", "muse"),
+    admin.from("excluded_offers").select("link, name, excluded_at").eq("workspace_id", workspaceId),
+  ]);
+  return NextResponse.json({ ok: true, ofertasDoClaude: offers ?? [], excluidas: excluded ?? [] });
+}
+
+export async function POST(request: NextRequest) {
+  const admin = createAdminClient();
+  if (!admin) {
+    return NextResponse.json(
+      { ok: false, error: "Falta SUPABASE_SERVICE_ROLE_KEY na Vercel." },
+      { status: 503 },
+    );
+  }
+  if (!(await authorized(request, admin))) {
+    return NextResponse.json(
+      { ok: false, error: "Não autorizado. Confira o segredo ou rode a migração 0025 no Supabase." },
+      { status: 401 },
+    );
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ ok: false, error: "JSON inválido." }, { status: 400 });
+  }
+
+  const workspaceId = await resolveWorkspace(admin, body);
   if (!workspaceId) {
     return NextResponse.json({ ok: false, error: "Workspace não encontrado." }, { status: 404 });
+  }
+
+  if (body.tipo === "observacao") {
+    const link = url(body.link);
+    const anuncios = count(body.anuncios);
+    if (!link || anuncios === undefined) {
+      return NextResponse.json({ ok: false, error: "Informe link e anuncios." }, { status: 400 });
+    }
+    const { data: existing } = await admin
+      .from("offers").select("id").eq("workspace_id", workspaceId).eq("link", link).maybeSingle();
+    if (!existing) return NextResponse.json({ ok: false, error: "Oferta não cadastrada." }, { status: 404 });
+    await recordObservation(admin, existing.id, anuncios, dateOnly(body.data) ?? today());
+    return NextResponse.json({ ok: true, id: existing.id, atualizado: true });
   }
 
   if (body.tipo === "validada") {
     const link = url(body.link);
     if (!link) return NextResponse.json({ ok: false, error: "Informe o link da Biblioteca de Anúncios." }, { status: 400 });
-    const { data, error } = await admin
+
+    // Excluída pelo Sidiney: não volta sozinha.
+    const { data: excluded } = await admin
+      .from("excluded_offers").select("id")
+      .eq("workspace_id", workspaceId).eq("link", link).maybeSingle();
+    if (excluded) return NextResponse.json({ ok: true, excluida: true, aviso: "Oferta excluída pelo Sidiney; não reinserida." });
+
+    const anuncios = count(body.anuncios);
+    const desde = dateOnly(body.desde);
+    const facebookPerfil = url(body.facebookPerfil) || facebookProfileFromLibraryLink(link);
+
+    // Já cadastrada: só atualiza contagem/observação (gráfico oscila).
+    const { data: existing } = await admin
+      .from("offers").select("id, name, sales_link, price, ads_started_on")
+      .eq("workspace_id", workspaceId).eq("link", link).maybeSingle();
+    if (existing) {
+      const patch: Record<string, unknown> = { last_checked_at: new Date().toISOString() };
+      if (str(body.nome, 160)) patch.name = str(body.nome, 160);
+      if (str(body.preco, 30)) patch.price = str(body.preco, 30);
+      if (url(body.paginaVendas)) patch.sales_link = url(body.paginaVendas);
+      if (desde) patch.ads_started_on = desde;
+      let { error } = await admin.from("offers")
+        .update(facebookPerfil ? { ...patch, facebook_profile_url: facebookPerfil } : patch)
+        .eq("id", existing.id);
+      if (error && facebookPerfil) {
+        ({ error } = await admin.from("offers").update(patch).eq("id", existing.id));
+      }
+      if (anuncios !== undefined) await recordObservation(admin, existing.id, anuncios, today());
+      return NextResponse.json({ ok: true, id: existing.id, existente: true });
+    }
+
+    const hasData = Boolean(str(body.nome, 160) || url(body.paginaVendas) || anuncios);
+    const base = {
+      workspace_id: workspaceId,
+      name: str(body.nome, 160) || "Buscando dados da oferta…",
+      price: str(body.preco, 30) || null,
+      origin: "muse",
+      link,
+      sales_link: url(body.paginaVendas),
+      video_url: "",
+      ad_count: anuncios ?? 0,
+      ads_started_on: desde ?? null,
+      approved: false, // aprovação é para modelar, não para entrar
+      check_status: hasData ? "ok" : "buscando",
+      last_checked_at: new Date().toISOString(),
+      last_check_error: null,
+    };
+    let { data, error } = await admin
       .from("offers")
-      .insert({
-        workspace_id: workspaceId,
-        name: str(body.nome, 160) || "Buscando dados da oferta…",
-        price: str(body.preco, 30) || null,
-        origin: "muse",
-        link,
-        sales_link: url(body.paginaVendas),
-        video_url: "",
-        ad_count: 0,
-        ads_started_on: null,
-        approved: true,
-        check_status: "buscando",
-        last_checked_at: new Date().toISOString(),
-        last_check_error: null,
-      })
+      .insert({ ...base, facebook_profile_url: facebookPerfil })
       .select("id")
       .single();
-    if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 502 });
+    if (error) {
+      // Migração 0025 ainda não rodada: grava sem a coluna nova.
+      ({ data, error } = await admin.from("offers").insert(base).select("id").single());
+    }
+    if (error || !data) return NextResponse.json({ ok: false, error: error?.message ?? "Não gravou." }, { status: 502 });
 
-    // Mesmo puxão automático da aba: nome, preço, página, anúncios, desde quando.
-    const pulled = await pullOfferDataFromLibrary(link);
-    const now = new Date().toISOString();
-    if (pulled.error) {
-      await admin.from("offers").update({ check_status: "erro", last_checked_at: now, last_check_error: pulled.error }).eq("id", data.id);
-      return NextResponse.json({ ok: true, id: data.id, aviso: pulled.error });
+    if (anuncios !== undefined) {
+      await recordObservation(admin, data.id, anuncios, today());
     }
-    const patch: Record<string, unknown> = { check_status: "ok", last_checked_at: now, last_check_error: null };
-    if (pulled.name) patch.name = pulled.name;
-    if (pulled.price) patch.price = pulled.price;
-    if (pulled.salesLink) patch.sales_link = pulled.salesLink;
-    if (pulled.adCount !== undefined) patch.ad_count = pulled.adCount;
-    if (pulled.adsStartedOn) patch.ads_started_on = pulled.adsStartedOn;
-    await admin.from("offers").update(patch).eq("id", data.id);
-    if (pulled.adCount !== undefined && pulled.adCount > 0) {
-      await admin.from("offer_observations").upsert(
-        { offer_id: data.id, observed_on: pulled.adsStartedOn ?? now.slice(0, 10), ad_count: pulled.adCount },
-        { onConflict: "offer_id,observed_on" },
-      );
+
+    // Completa o que faltar puxando da Biblioteca/página de vendas.
+    if (!hasData || !base.sales_link || anuncios === undefined) {
+      const pulled = await pullOfferDataFromLibrary(link);
+      const now = new Date().toISOString();
+      if (pulled.error && !hasData) {
+        await admin.from("offers").update({ check_status: "erro", last_checked_at: now, last_check_error: pulled.error }).eq("id", data.id);
+        return NextResponse.json({ ok: true, id: data.id, aviso: pulled.error });
+      }
+      if (!pulled.error) {
+        const patch: Record<string, unknown> = { check_status: "ok", last_checked_at: now, last_check_error: null };
+        if (!str(body.nome, 160) && pulled.name) patch.name = pulled.name;
+        if (!base.price && pulled.price) patch.price = pulled.price;
+        if (!base.sales_link && pulled.salesLink) patch.sales_link = pulled.salesLink;
+        if (!desde && pulled.adsStartedOn) patch.ads_started_on = pulled.adsStartedOn;
+        await admin.from("offers").update(patch).eq("id", data.id);
+        if (anuncios === undefined && pulled.adCount !== undefined) {
+          await recordObservation(admin, data.id, pulled.adCount, today());
+        }
+      }
     }
-    return NextResponse.json({ ok: true, id: data.id });
+    return NextResponse.json({ ok: true, id: data.id, criada: true });
   }
 
   if (body.tipo === "pronta") {
@@ -162,5 +270,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true, id: data.id });
   }
 
-  return NextResponse.json({ ok: false, error: 'tipo deve ser "validada" ou "pronta".' }, { status: 400 });
+  return NextResponse.json({ ok: false, error: 'tipo deve ser "validada", "observacao" ou "pronta".' }, { status: 400 });
 }
