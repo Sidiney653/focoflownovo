@@ -24,6 +24,7 @@ import { UTM_SCRIPT, APPROVED_EVENTS, IC_EVENTS } from "@/lib/traqueamento/hotma
 import { FATIAS_PRESET, KIND_LABEL, classifyProduct, type ProductKind } from "@/lib/traqueamento/preset";
 import { PushActivate } from "./push-activate";
 import { MetaDashboard } from "./meta-dashboard";
+import { Integracoes } from "./integracoes";
 
 const WEBHOOK_URL = "https://focoflownovo.vercel.app/api/hotmart/webhook";
 type Level = "account" | "campaign" | "adset" | "ad";
@@ -44,6 +45,7 @@ interface EventRow {
   buyer_name: string | null; buyer_email_masked: string | null;
   utm_source: string | null; utm_medium: string | null; utm_campaign: string | null;
   utm_content: string | null; utm_term: string | null; sck: string | null;
+  payment_type?: string | null; country?: string | null;
   created_at: string; event_at: string | null;
 }
 interface ProductAgg { product: string; kind: ProductKind; sales: number; revenueUsd: number }
@@ -59,6 +61,10 @@ interface DataPayload {
   };
   byProduct: ProductAgg[]; bumps: ProductAgg[]; upsell: ProductAgg[];
   bySource: { name: string; sales: number; revenueUsd: number; pending: number }[];
+  byPayment?: { name: string; sales: number; revenueUsd: number }[];
+  byCountry?: { name: string; sales: number; revenueUsd: number }[];
+  byWeekday?: { name: string; sales: number; revenueUsd: number }[];
+  pixelEvents?: Record<string, unknown>[];
   byHour: { hour: number; sales: number; revenueUsd: number }[];
   daily: { date: string; revenueUsd: number; sales: number; spend: number; clicks: number; pageViews: number; ic: number }[];
   events: EventRow[];
@@ -200,6 +206,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
     const map: Partial<Record<Tab, string>> = {
       regras: "tracking_rules", despesas: "tracking_expenses",
       taxas: "tracking_fees", notificacoes: "tracking_notifications",
+      relatorios: "tracking_scheduled_reports",
     };
     const table = map[tab];
     if (table) loadCrud(table);
@@ -376,10 +383,23 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
                 <span>{s.sales} venda(s) · {s.pending} pendente(s) · <strong>{usd(s.revenueUsd)}</strong></span>
               </div>
             ))}
-            <h3 className="mb-2 mt-4 font-semibold">Vendas por pagamento / país</h3>
-            <p className="text-sm text-muted-foreground">
-              {events.length ? "Detalhe por pedido na aba Pedidos (pagamento e país vêm no webhook quando a Hotmart envia)." : "Aparece quando os primeiros eventos do webhook chegarem."}
-            </p>
+            <h3 className="mb-2 mt-4 font-semibold">Vendas por pagamento</h3>
+            {(data.byPayment ?? []).length === 0 && <p className="text-sm text-muted-foreground">N/A — pagamento vem no webhook quando a plataforma envia.</p>}
+            {(data.byPayment ?? []).map((x) => (
+              <div key={x.name} className="flex justify-between border-b py-2 text-sm last:border-0">
+                <span className="font-medium">{x.name}</span><span>{x.sales} venda(s) · <strong>{usd(x.revenueUsd)}</strong></span>
+              </div>))}
+            <h3 className="mb-2 mt-4 font-semibold">Vendas por país</h3>
+            {(data.byCountry ?? []).length === 0 && <p className="text-sm text-muted-foreground">N/A — país vem no webhook quando a plataforma envia.</p>}
+            {(data.byCountry ?? []).map((x) => (
+              <div key={x.name} className="flex justify-between border-b py-2 text-sm last:border-0">
+                <span className="font-medium">{x.name}</span><span>{x.sales} venda(s) · <strong>{usd(x.revenueUsd)}</strong></span>
+              </div>))}
+            <h3 className="mb-2 mt-4 font-semibold">Vendas por dia da semana</h3>
+            {(data.byWeekday ?? []).map((x) => (
+              <div key={x.name} className="flex justify-between border-b py-2 text-sm last:border-0">
+                <span className="font-medium">{x.name}</span><span>{x.sales} venda(s) · <strong>{usd(x.revenueUsd)}</strong></span>
+              </div>))}
           </Card>
           <Card className="p-4">
             <h3 className="mb-3 font-semibold">Vendas por horário</h3>
@@ -431,7 +451,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
         <Card className="flex flex-wrap items-end gap-3 p-4">
           <label className="text-xs font-medium text-muted-foreground">Agrupar por
             <select value={utmGroup} onChange={(e) => setUtmGroup(e.target.value)} className={`${selectCls} mt-1`}>
-              {["utm_campaign", "utm_source", "utm_medium", "utm_content", "utm_term", "sck"].map((k) => <option key={k} value={k}>{k}</option>)}
+              {["utm_campaign", "utm_source", "utm_medium", "utm_content", "utm_term", "sck", "payment_type", "country"].map((k) => <option key={k} value={k}>{k}</option>)}
             </select>
           </label>
           <Button size="sm" variant="secondary" onClick={() => downloadCsv("utms.csv",
@@ -525,7 +545,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
                       <tr key={`${e.id}-d`} className="border-b bg-muted/30">
                         <td colSpan={8} className="px-3 py-3 text-xs text-muted-foreground">
                           utm_source: {e.utm_source ?? "—"} · utm_medium: {e.utm_medium ?? "—"} · utm_content: {e.utm_content ?? "—"} ·
-                          utm_term: {e.utm_term ?? "—"} · sck: {e.sck ?? "—"} · status Hotmart: {e.status ?? "—"}
+                          utm_term: {e.utm_term ?? "—"} · sck: {e.sck ?? "—"} · status: {e.status ?? "—"} · pagamento: {e.payment_type ?? "N/A"} · país: {e.country ?? "N/A"}
                         </td>
                       </tr>
                     )}
@@ -559,6 +579,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
             </Card>
           ))}
         </div>
+        {renderPixelEvents()}
         <Card className="p-4">
           <h3 className="mb-2 flex items-center gap-2 font-semibold"><Radio className="h-4 w-4" />Eventos recebidos em tempo real</h3>
           {events.length === 0 && <p className="text-sm text-muted-foreground">Nenhum evento ainda. O webhook já está ativo na Hotmart; o próximo IC ou venda aparece aqui na hora.</p>}
@@ -574,6 +595,28 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
           ))}
         </Card>
       </div>
+    );
+  }
+
+  function renderPixelEvents() {
+    const list = data?.pixelEvents ?? [];
+    return (
+      <Card className="p-4">
+        <h3 className="mb-2 font-semibold">Eventos enviados ao pixel Meta (CAPI)</h3>
+        {list.length === 0 && <p className="text-sm text-muted-foreground">
+          Nenhum evento de pixel ainda. Cadastre em Integrações &gt; Pixel e cole o código na página de vendas;
+          PageView, ViewContent, InitiateCheckout e Purchase aparecem aqui com status de envio.</p>}
+        {list.slice(0, 100).map((e) => (
+          <div key={String(e.id)} className="flex flex-wrap items-center gap-2 border-b py-2 text-sm last:border-0">
+            <span className="text-muted-foreground">{timeOf(String(e.created_at))}</span>
+            <span className="font-medium">{String(e.event_name)}</span>
+            <span className="text-xs text-muted-foreground">pixel {String(e.pixel_id ?? "—")}</span>
+            <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${e.status === "sent" ? "bg-emerald-500/15 text-emerald-600" : e.status === "error" ? "bg-red-500/15 text-red-600" : "bg-muted text-muted-foreground"}`}>
+              {e.status === "sent" ? "Enviado" : e.status === "error" ? "Erro" : String(e.status)}</span>
+            <span className="truncate text-xs text-muted-foreground" title={String(e.detail ?? "")}>{String(e.detail ?? "")}</span>
+          </div>
+        ))}
+      </Card>
     );
   }
 
@@ -639,6 +682,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
             </tbody>
           </table>
         </Card>
+        <ScheduledReports crud={crud} crudInsert={crudInsert} crudDelete={crudDelete} crudUpdate={crudUpdate} selectCls={selectCls} />
       </div>
     );
   }
@@ -668,7 +712,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
   ) : null;
 
   // ---------- Regras ----------
-  const [ruleForm, setRuleForm] = useState({ name: "", level: "campaign", action: "pause", metric: "cpi", operator: ">", threshold: "", budget_percent: "20", period: "hoje", frequency_minutes: "60" });
+  const [ruleForm, setRuleForm] = useState({ name: "", level: "campaign", action: "pause", metric: "cpi", operator: ">", threshold: "", budget_percent: "20", period: "hoje", frequency_minutes: "60", logic: "E", metric2: "spend", operator2: ">", threshold2: "" });
   const [ruleResults, setRuleResults] = useState<Record<string, unknown>[] | null>(null);
   const [runningRules, setRunningRules] = useState(false);
   async function runRules(dryRun: boolean) {
@@ -689,7 +733,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
   function renderRegras() {
     const rules = crud.tracking_rules ?? [];
     const runs = crud.tracking_rule_runs ?? [];
-    const actionLabel: Record<string, string> = { pause: "Pausar", activate: "Ativar", budget_up: "Aumentar orçamento", budget_down: "Diminuir orçamento" };
+    const actionLabel: Record<string, string> = { pause: "Pausar", activate: "Ativar", budget_up: "Aumentar orçamento", budget_down: "Diminuir orçamento", duplicate: "Duplicar" };
     return (
       <div className="space-y-4">
         {migrationNotice}
@@ -723,12 +767,33 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
                   <option value="30">30 min</option><option value="60">1 hora</option><option value="360">6 horas</option><option value="1440">1 dia</option></select>
               </div></label>
           </div>
+          <div className="grid gap-3 sm:grid-cols-4">
+            <label className="text-xs font-medium text-muted-foreground">Segunda condição (opcional)
+              <select value={ruleForm.logic} onChange={(e) => setRuleForm({ ...ruleForm, logic: e.target.value })} className={`${selectCls} mt-1`}>
+                <option value="E">E (todas)</option><option value="OU">OU (qualquer uma)</option></select></label>
+            <label className="text-xs font-medium text-muted-foreground">Métrica 2
+              <select value={ruleForm.metric2} onChange={(e) => setRuleForm({ ...ruleForm, metric2: e.target.value })} className={`${selectCls} mt-1`}>
+                {[["spend","Gasto"],["impressions","Impressões"],["clicks","Cliques"],["page_views","Visitas"],["revenue","Faturamento"],["margin","Margem"],["cpa","CPA"],["sales","Vendas"],["ic","IC"]]
+                  .map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+            <label className="text-xs font-medium text-muted-foreground">Condição 2
+              <select value={ruleForm.operator2} onChange={(e) => setRuleForm({ ...ruleForm, operator2: e.target.value })} className={`${selectCls} mt-1`}>
+                {[">", ">=", "<", "<=", "="].map((o) => <option key={o} value={o}>{o}</option>)}</select></label>
+            <label className="text-xs font-medium text-muted-foreground">Valor 2
+              <input type="number" step="0.01" value={ruleForm.threshold2}
+                onChange={(e) => setRuleForm({ ...ruleForm, threshold2: e.target.value })}
+                className={`${selectCls} mt-1`} placeholder="Vazio = sem 2ª condição" /></label>
+          </div>
           <Button size="sm" onClick={async () => {
             if (!ruleForm.name.trim() || ruleForm.threshold === "") { toast.error("Preencha nome e valor da condição."); return; }
             const ok = await crudInsert("tracking_rules", {
               name: ruleForm.name.trim(), level: ruleForm.level, action: ruleForm.action,
               metric: ruleForm.metric, operator: ruleForm.operator, threshold: Number(ruleForm.threshold),
               budget_percent: Number(ruleForm.budget_percent) || null, period: ruleForm.period,
+              logic: ruleForm.logic,
+              conditions: [
+                { metric: ruleForm.metric, operator: ruleForm.operator, threshold: Number(ruleForm.threshold) },
+                ...(ruleForm.threshold2 !== "" ? [{ metric: ruleForm.metric2, operator: ruleForm.operator2, threshold: Number(ruleForm.threshold2) }] : []),
+              ],
               frequency_minutes: Number(ruleForm.frequency_minutes), product: "Rebanadas de Pastel PRO",
             });
             if (ok) setRuleForm({ ...ruleForm, name: "", threshold: "" });
@@ -794,7 +859,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
   }
 
   // ---------- Taxas ----------
-  const [taxForm, setTaxForm] = useState({ metaTax: "", feeName: "", feePercent: "", feeAmount: "", costProduct: FATIAS_PRESET.products[0].name, costAmount: "" });
+  const [taxForm, setTaxForm] = useState({ metaTax: "", feeName: "", feePercent: "", feeAmount: "", costProduct: FATIAS_PRESET.products[0].name, costAmount: "", taxName: "", taxPercent: "", goalName: "", goalAmount: "" });
   function renderTaxas() {
     const fees = crud.tracking_fees ?? [];
     return (
@@ -859,7 +924,55 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
             </div>
           ))}
         </Card>
+        {renderTaxasExtra()}
       </div>
+    );
+  }
+
+  function renderTaxasExtra() {
+    const fees = crud.tracking_fees ?? [];
+    return (
+      <>
+        <Card className="space-y-3 p-4">
+          <h3 className="font-semibold">Impostos sobre faturamento</h3>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <input value={taxForm.taxName} onChange={(e) => setTaxForm({ ...taxForm, taxName: e.target.value })} className={selectCls} placeholder="Nome (ex.: Simples Nacional)" />
+            <input type="number" step="0.01" value={taxForm.taxPercent} onChange={(e) => setTaxForm({ ...taxForm, taxPercent: e.target.value })} className={selectCls} placeholder="% sobre faturamento" />
+            <Button size="sm" onClick={async () => {
+              if (!taxForm.taxName.trim() || !taxForm.taxPercent) { toast.error("Preencha nome e %."); return; }
+              const ok = await crudInsert("tracking_fees", { kind: "tax", name: taxForm.taxName.trim(), percent: Number(taxForm.taxPercent) });
+              if (ok) setTaxForm({ ...taxForm, taxName: "", taxPercent: "" });
+            }}><Plus className="mr-1 h-4 w-4" />Adicionar imposto</Button>
+          </div>
+          {fees.filter((f) => f.kind === "tax").map((f) => (
+            <div key={String(f.id)} className="flex items-center gap-2 border-b py-2 text-sm last:border-0">
+              <span className="font-medium">{String(f.name)}</span>
+              <span className="text-muted-foreground">{String(f.percent)}% do faturamento (entra no lucro)</span>
+              <Button size="sm" variant="ghost" className="ml-auto" onClick={() => crudDelete("tracking_fees", String(f.id))}><Trash2 className="h-4 w-4" /></Button>
+            </div>
+          ))}
+        </Card>
+        <Card className="space-y-3 p-4">
+          <h3 className="font-semibold">Metas (faturamento/lucro diário)</h3>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <input value={taxForm.goalName} onChange={(e) => setTaxForm({ ...taxForm, goalName: e.target.value })} className={selectCls} placeholder="Nome da meta" />
+            <input type="number" step="0.01" value={taxForm.goalAmount} onChange={(e) => setTaxForm({ ...taxForm, goalAmount: e.target.value })} className={selectCls} placeholder="Valor diário R$" />
+            <Button size="sm" onClick={async () => {
+              if (!taxForm.goalName.trim() || !taxForm.goalAmount) { toast.error("Preencha nome e valor."); return; }
+              const ok = await crudInsert("tracking_fees", { kind: "goal", name: taxForm.goalName.trim(), amount: Number(taxForm.goalAmount) });
+              if (ok) setTaxForm({ ...taxForm, goalName: "", goalAmount: "" });
+            }}><Plus className="mr-1 h-4 w-4" />Adicionar meta</Button>
+          </div>
+          {fees.filter((f) => f.kind === "goal").map((f) => (
+            <div key={String(f.id)} className="flex items-center gap-2 border-b py-2 text-sm last:border-0">
+              <span className="font-medium">{String(f.name)}</span>
+              <span className="text-muted-foreground">{brl(Number(f.amount))} por dia</span>
+              <Button size="sm" variant="ghost" className="ml-auto" onClick={() => crudDelete("tracking_fees", String(f.id))}><Trash2 className="h-4 w-4" /></Button>
+            </div>
+          ))}
+          <p className="text-xs text-muted-foreground">Metas diárias de faturamento/lucro também ficam em Integrações/Resumo (barra de progresso).</p>
+        </Card>
+      </>
     );
   }
 
@@ -973,105 +1086,8 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
   }
 
   // ---------- Integrações ----------
-  const [utmGen, setUtmGen] = useState({ url: "https://rebanadasdepastel.vercel.app/", source: "facebook", medium: "{{adset.name}}", campaign: "{{campaign.name}}", content: "{{ad.name}}" });
-  const [goalForm, setGoalForm] = useState({ revenue: "", profit: "" });
   function renderIntegracoes() {
-    const generated = `${utmGen.url}${utmGen.url.includes("?") ? "&" : "?"}utm_source=${encodeURIComponent(utmGen.source)}&utm_medium=${encodeURIComponent(utmGen.medium)}&utm_campaign=${encodeURIComponent(utmGen.campaign)}&utm_content=${encodeURIComponent(utmGen.content)}`;
-    return (
-      <div className="space-y-4">
-        <Card className="space-y-3 p-4">
-          <h3 className="font-semibold">Integrações</h3>
-          {[
-            { name: "Hotmart (webhook — todos os produtos, incl. order bumps e upsell/downsell)", ok: true, detail: "Ativo — IC e vendas em tempo real." },
-            { name: "Meta Ads (contas/campanhas/conjuntos/anúncios + liga/desliga + regras)", ok: tokenConfigured, detail: tokenConfigured ? "Conectado — dados ao vivo." : "Pendente — falta o token (passo a passo abaixo)." },
-            { name: "Pixel PIXEL FATIAS DE BOLO (1719147119065154)", ok: true, detail: "Eventos PageView, ViewContent, InitiateCheckout e Purchase no Gerenciador de Eventos. Domínios de cápsula bloqueados nele." },
-            { name: "Pixel PIXEL CAPSULA (962658423276065)", ok: true, detail: "Campanhas de cápsulas na conta KIDS." },
-          ].map((i) => (
-            <div key={i.name} className="flex flex-wrap items-center gap-2 border-b pb-3 text-sm last:border-0 last:pb-0">
-              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${i.ok ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"}`}>
-                {i.ok ? "Conectado" : "Pendente"}</span>
-              <span className="font-medium">{i.name}</span>
-              <span className="text-muted-foreground">{i.detail}</span>
-            </div>
-          ))}
-        </Card>
-
-        {!tokenConfigured && (
-          <Card className="space-y-3 p-4">
-            <h3 className="font-semibold">Conectar o Meta (uma vez, ~5 minutos)</h3>
-            <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
-              <li><strong>Gerenciador de Negócios</strong> (business.facebook.com) → <strong>Configurações do negócio</strong>.</li>
-              <li><strong>Usuários → Usuários do sistema</strong>: crie “FocoFlow” como <strong>Administrador</strong>.</li>
-              <li>Atribua <strong>CA 02 - BOLO FATIAS</strong> e <strong>CA 03 - KIDS ATIVIDADES - BR</strong> com permissão total.</li>
-              <li><strong>Gerar novo token</strong> com <code>ads_management</code> e <code>ads_read</code>.</li>
-              <li><strong>Vercel</strong> → focoflownovo → <strong>Settings → Environment Variables</strong>: <code>META_ACCESS_TOKEN</code> em Production.</li>
-              <li><strong>Redeploy</strong>. Aí Meta ao vivo, liga/desliga e regras valem no Facebook.</li>
-            </ol>
-            <p className="text-xs text-muted-foreground">O token fica só na Vercel. Não cole em chat.</p>
-          </Card>
-        )}
-
-        <Card className="space-y-3 p-4">
-          <h3 className="font-semibold">Webhook da Hotmart + teste</h3>
-          <div className="flex items-center gap-2">
-            <code className="flex-1 truncate rounded bg-muted px-3 py-2 text-xs">{WEBHOOK_URL}</code>
-            <Button size="sm" onClick={() => copy(WEBHOOK_URL, "url")}>
-              {copied === "url" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}Copiar</Button>
-            <Button size="sm" variant="secondary" onClick={async () => {
-              const res = await fetch(WEBHOOK_URL, { method: "POST", headers: { "content-type": "application/json" },
-                body: JSON.stringify({ event: "TEST", data: { purchase: { transaction: `TEST-${Date.now()}`, status: "APPROVED", price: { value: 1, currency_value: "USD" } }, product: { id: 0, name: "TEST" } } }) });
-              const json = await res.json().catch(() => ({}));
-              if (res.ok && json.ok) toast.success("Teste recebido pelo webhook (não entra nos totais).");
-              else toast.error("Webhook não respondeu como esperado.");
-            }}>Enviar venda de teste</Button>
-          </div>
-          <h3 className="pt-2 font-semibold">Script de UTM para as páginas de venda</h3>
-          <p className="text-sm text-muted-foreground">
-            Cole antes de <code>&lt;/body&gt;</code> na página do Rebanadas e das cápsulas: leva as UTMs do anúncio
-            ao checkout e a venda (incl. order bump) volta atribuída à campanha, conjunto e criativo.
-          </p>
-          <pre className="max-h-40 overflow-auto rounded bg-muted p-3 text-[11px] leading-relaxed">{UTM_SCRIPT}</pre>
-          <Button size="sm" variant="secondary" onClick={() => copy(UTM_SCRIPT, "script")}>
-            {copied === "script" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}Copiar script</Button>
-        </Card>
-
-        <Card className="space-y-3 p-4">
-          <h3 className="font-semibold">Gerador de UTMs (Facebook)</h3>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {(["url", "source", "medium", "campaign", "content"] as const).map((k) => (
-              <label key={k} className="text-xs font-medium text-muted-foreground">
-                {k === "url" ? "URL da página" : `utm_${k}`}
-                <input value={utmGen[k]} onChange={(e) => setUtmGen({ ...utmGen, [k]: e.target.value })} className={`${selectCls} mt-1`} />
-              </label>
-            ))}
-          </div>
-          <div className="flex items-center gap-2">
-            <code className="flex-1 truncate rounded bg-muted px-3 py-2 text-xs">{generated}</code>
-            <Button size="sm" onClick={() => copy(generated, "utm")}>
-              {copied === "utm" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}Copiar</Button>
-          </div>
-        </Card>
-
-        <Card className="space-y-3 p-4">
-          <h3 className="font-semibold">Metas diárias e WhatsApp</h3>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <label className="text-xs font-medium text-muted-foreground">Meta diária de faturamento (R$)
-              <input type="number" step="0.01" value={goalForm.revenue} onChange={(e) => setGoalForm({ ...goalForm, revenue: e.target.value })}
-                className={`${selectCls} mt-1`} placeholder={prefs?.daily_goal_revenue ? String(prefs.daily_goal_revenue) : "Ex.: 500"} /></label>
-            <label className="text-xs font-medium text-muted-foreground">Meta diária de lucro (R$)
-              <input type="number" step="0.01" value={goalForm.profit} onChange={(e) => setGoalForm({ ...goalForm, profit: e.target.value })}
-                className={`${selectCls} mt-1`} placeholder={prefs?.daily_goal_profit ? String(prefs.daily_goal_profit) : "Ex.: 200"} /></label>
-            <div className="flex items-end">
-              <Button size="sm" onClick={() => savePrefs({
-                daily_goal_revenue: goalForm.revenue ? Number(goalForm.revenue) : null,
-                daily_goal_profit: goalForm.profit ? Number(goalForm.profit) : null,
-              })}>Salvar metas</Button>
-            </div>
-          </div>
-          <p className="text-xs text-muted-foreground">As metas aparecem como barra de progresso no Resumo. WhatsApp de notificações é configurado na aba Notificações.</p>
-        </Card>
-      </div>
-    );
+    return <Integracoes tokenConfigured={tokenConfigured} />;
   }
 
   return (
@@ -1151,5 +1167,55 @@ function EventBadge({ type }: { type: string }) {
     <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${isSale ? "bg-emerald-500/15 text-emerald-600" : isIc ? "bg-amber-500/15 text-amber-600" : "bg-red-500/15 text-red-600"}`}>
       {EVENT_LABEL[type] ?? type}
     </span>
+  );
+}
+
+function ScheduledReports({ crud, crudInsert, crudDelete, crudUpdate, selectCls }: {
+  crud: Record<string, Record<string, unknown>[]>;
+  crudInsert: (t: string, v: Record<string, unknown>) => Promise<boolean>;
+  crudDelete: (t: string, id: string) => Promise<void>;
+  crudUpdate: (t: string, id: string, v: Record<string, unknown>) => Promise<boolean>;
+  selectCls: string;
+}) {
+  const list = crud.tracking_scheduled_reports ?? [];
+  const [form, setForm] = useState({ name: "", channel: "email", destination: "", frequency: "diario", send_time: "08:00" });
+  return (
+    <Card className="space-y-3 p-4">
+      <h3 className="font-semibold">Relatórios automáticos agendados</h3>
+      <p className="text-sm text-muted-foreground">
+        Resumo diário/semanal/mensal por e-mail, WhatsApp ou no app. A configuração fica salva;
+        o envio externo liga com o provedor escolhido (e-mail/WhatsApp).
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={selectCls} placeholder="Nome (ex.: Resumo diário)" />
+        <select value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value })} className={selectCls}>
+          <option value="email">E-mail</option><option value="whatsapp">WhatsApp</option><option value="app">No app</option>
+        </select>
+        <input value={form.destination} onChange={(e) => setForm({ ...form, destination: e.target.value })} className={selectCls} placeholder="Destino (e-mail/número)" />
+        <select value={form.frequency} onChange={(e) => setForm({ ...form, frequency: e.target.value })} className={selectCls}>
+          <option value="diario">Diário</option><option value="semanal">Semanal</option><option value="mensal">Mensal</option>
+        </select>
+        <input type="time" value={form.send_time} onChange={(e) => setForm({ ...form, send_time: e.target.value })} className={selectCls} />
+        <Button size="sm" onClick={async () => {
+          if (!form.name.trim()) { toast.error("Dê um nome ao relatório."); return; }
+          const ok = await crudInsert("tracking_scheduled_reports", { ...form, metrics: ["faturamento", "gasto", "lucro", "vendas"] });
+          if (ok) setForm({ ...form, name: "", destination: "" });
+        }}><Plus className="mr-1 h-4 w-4" />Criar relatório</Button>
+      </div>
+      {list.map((r) => (
+        <div key={String(r.id)} className="flex flex-wrap items-center gap-2 border-b py-2 text-sm last:border-0">
+          <button type="button" role="switch" aria-checked={Boolean(r.active)}
+            onClick={() => crudUpdate("tracking_scheduled_reports", String(r.id), { active: !r.active })}
+            className={`relative h-6 w-11 rounded-full ${r.active ? "bg-primary" : "bg-muted-foreground/30"}`}>
+            <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${r.active ? "left-[22px]" : "left-0.5"}`} />
+          </button>
+          <span className="font-medium">{String(r.name)}</span>
+          <span className="text-muted-foreground">{String(r.frequency)} às {String(r.send_time)} · {String(r.channel)}{r.destination ? ` · ${String(r.destination)}` : ""}</span>
+          <Button size="sm" variant="ghost" className="ml-auto" onClick={() => crudDelete("tracking_scheduled_reports", String(r.id))}>
+            <Trash2 className="h-4 w-4" /></Button>
+        </div>
+      ))}
+      {list.length === 0 && <p className="text-sm text-muted-foreground">Nenhum relatório agendado.</p>}
+    </Card>
   );
 }
