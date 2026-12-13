@@ -99,6 +99,9 @@ export async function POST(request: NextRequest) {
         ctr: Number(r.ctr) || 0, pageViews: Number(r.page_views) || 0,
         ic: Number(r.ic) || 0, sales: Number(r.purchases) || 0, pending: 0,
         revenue: Number(r.revenue) || 0, budget: null, refunded: 0, chargebacks: 0,
+    campaignId: null, adsetId: null, frequency: 0, reach: 0, videoViews: 0, videoThruplay: 0,
+    videoP50: 0, videoP75: 0, videoP100: 0, leads: 0, conversations: 0, fbSales: 0, rejected: 0,
+    createdTime: null, bidCap: null, spendLimit: null,
       }));
     }
 
