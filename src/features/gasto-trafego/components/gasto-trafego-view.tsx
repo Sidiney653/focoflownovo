@@ -22,6 +22,7 @@ import { createClient } from "@/lib/supabase/client";
 import {
   decodeTrafficImportCode, sanitizeTrafficRow, toDbRow, type TrafficRowInput,
 } from "@/lib/trafego/import-code";
+import { SEED_MES_2026_12, SEED_MES_FLAG, HOTMART_MES_2026_12 } from "@/lib/trafego/seed-mes-2026-12";
 
 interface TrafficRow extends TrafficRowInput {
   id: string;
@@ -72,9 +73,9 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
   const [rows, setRows] = useState<TrafficRow[]>([]);
   const [cloud, setCloud] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
-  const [preset, setPreset] = useState<Preset>("hoje");
+  const [preset, setPreset] = useState<Preset>("30d");
   const [produtoFiltro, setProdutoFiltro] = useState<string>("todos");
-  const [from, setFrom] = useState(todaySP());
+  const [from, setFrom] = useState(todaySP(-29));
   const [to, setTo] = useState(todaySP());
   const [pendingImport, setPendingImport] = useState<TrafficRowInput[] | null>(null);
   const [importText, setImportText] = useState("");
@@ -107,6 +108,19 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
 
   const load = useCallback(async () => {
     const supabase = createClient();
+    // Relatório do mês sobe sozinho (sem toque), uma vez por aparelho/versão.
+    try {
+      if (!localStorage.getItem(SEED_MES_FLAG)) {
+        const { error: seedError } = await supabase.from("traffic_reports").upsert(
+          SEED_MES_2026_12.map((r) => toDbRow(r, workspaceId, userId, "muse")),
+          { onConflict: "workspace_id,report_date,product,campaign" },
+        );
+        if (!seedError) {
+          localStorage.setItem(SEED_MES_FLAG, "1");
+          toast.success("Relatório do mês carregado no FocoFlow.");
+        }
+      }
+    } catch { /* tenta de novo na próxima abertura */ }
     const { data, error } = await supabase
       .from("traffic_reports")
       .select("*")
@@ -376,10 +390,6 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
     { label: "CTR médio", value: totals.ctrMedio ?? 0, format: () => pctFmt(totals.ctrMedio), cls: "from-cyan-500 to-teal-600" },
     { label: "IC", value: totals.ic, format: (n) => intFmt(Math.round(n)), cls: "from-indigo-500 to-blue-700" },
     { label: "Custo por IC", value: totals.custoPorIc ?? 0, format: () => brl(totals.custoPorIc), cls: "from-blue-500 to-indigo-700" },
-    { label: "Compras", value: totals.compras, format: (n) => intFmt(Math.round(n)), cls: "from-emerald-500 to-green-600" },
-    { label: "Faturamento", value: totals.faturamento, format: (n) => brl(n), cls: "from-green-500 to-emerald-700" },
-    { label: "Lucro", value: totals.lucro ?? 0, format: () => brl(totals.lucro), cls: "from-lime-500 to-green-600" },
-    { label: "ROAS", value: totals.roas ?? 0, format: () => (totals.roas === null ? "—" : totals.roas.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })), cls: "from-teal-500 to-emerald-600" },
   ];
 
   const field = (label: string, key: keyof typeof EMPTY_FORM, props: Record<string, string> = {}) => (
@@ -423,7 +433,7 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
                 {dateFmt(r.data)} · {r.produto}
                 {r.campanha ? ` · ${r.campanha}` : ""} · gasto {brl(r.gasto)}
                 {r.impostoMeta !== null && r.impostoMeta !== undefined ? ` · imposto Meta ${brl(r.impostoMeta)}` : ""}
-                {" "}· IC {intFmt(r.ic)} · custo/IC {brl(custoPorIc(r.gasto, r.ic))} · compras {intFmt(r.compras)}
+                {" "}· IC {intFmt(r.ic)} · custo/IC {brl(custoPorIc(r.gasto, r.ic))}
               </li>
             ))}
           </ul>
@@ -503,14 +513,24 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
                   <div className="flex justify-between"><dt className="text-muted-foreground">Visitas</dt><dd className="font-semibold">{intFmt(p.visitas)}</dd></div>
                   <div className="flex justify-between"><dt className="text-muted-foreground">IC</dt><dd className="font-semibold">{intFmt(p.ic)}</dd></div>
                   <div className="flex justify-between"><dt className="text-muted-foreground">Custo/IC</dt><dd className="font-semibold">{brl(p.custoPorIc)}</dd></div>
-                  <div className="flex justify-between"><dt className="text-muted-foreground">Compras</dt><dd className="font-semibold">{intFmt(p.compras)}</dd></div>
-                  <div className="flex justify-between"><dt className="text-muted-foreground">Faturamento</dt><dd className="font-semibold">{brl(p.faturamento)}</dd></div>
                 </dl>
               </div>
             ))}
           </div>
         </Card>
       )}
+
+      {/* Hotmart do mês + lucro cruzando com o gasto do período */}
+      <Card className="border-emerald-500/50 bg-emerald-500/5 p-4">
+        <p className="font-semibold">Hotmart — mês 01 a 13/12/2026</p>
+        <div className="mt-2 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+          <div><p className="text-xs uppercase text-muted-foreground">Vendas</p><p className="text-lg font-bold">{HOTMART_MES_2026_12.vendas}</p></div>
+          <div><p className="text-xs uppercase text-muted-foreground">Faturamento US$</p><p className="text-lg font-bold">US$ {HOTMART_MES_2026_12.usd.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</p></div>
+          <div><p className="text-xs uppercase text-muted-foreground">Faturamento R$</p><p className="text-lg font-bold">≈ {brl(HOTMART_MES_2026_12.brl)}</p></div>
+          <div><p className="text-xs uppercase text-muted-foreground">Lucro (período)</p><p className={`text-lg font-bold ${HOTMART_MES_2026_12.brl - totals.custoTotal < 0 ? "text-destructive" : "text-success"}`}>≈ {brl(HOTMART_MES_2026_12.brl - totals.custoTotal)}</p></div>
+        </div>
+        <p className="mt-1 text-xs text-muted-foreground">Cotação R$ {HOTMART_MES_2026_12.cotacao.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}/US$. Lucro = faturamento Hotmart − (gasto + imposto do Meta do período filtrado).</p>
+      </Card>
 
       {/* Totais do período */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -548,18 +568,16 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
         />
       ) : (
         <Card className="overflow-x-auto p-0">
-          <table className="w-full min-w-[1060px] text-sm">
+          <table className="w-full min-w-[860px] text-sm">
             <thead>
               <tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
-                {["Data", "Produto / campanha", "Gasto", "Imposto Meta", "Cliques", "Visitas", "Custo/visita", "CTR", "IC", "Custo/IC", "Compras", "Faturamento", "Lucro", ""].map((h) => (
+                {["Data", "Produto / campanha", "Gasto", "Imposto Meta", "Cliques", "Visitas", "Custo/visita", "CTR", "IC", "Custo/IC", ""].map((h) => (
                   <th key={h} className="px-3 py-3 font-semibold">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {filtered.map((r) => {
-                const custo = (r.gasto ?? 0) + (r.impostoMeta ?? 0);
-                const lucro = r.faturamento === null || r.faturamento === undefined ? null : r.faturamento - custo;
                 return (
                   <tr key={r.id} className="border-b last:border-0 hover:bg-secondary/40">
                     <td className="whitespace-nowrap px-3 py-3">{dateFmt(r.data)}</td>
@@ -576,11 +594,6 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
                     <td className="px-3 py-3">{pctFmt(r.ctr)}</td>
                     <td className="px-3 py-3">{intFmt(r.ic)}</td>
                     <td className="whitespace-nowrap px-3 py-3">{brl(custoPorIc(r.gasto, r.ic))}</td>
-                    <td className="px-3 py-3">{intFmt(r.compras)}</td>
-                    <td className="whitespace-nowrap px-3 py-3">{brl(r.faturamento)}</td>
-                    <td className={`whitespace-nowrap px-3 py-3 font-medium ${lucro !== null && lucro < 0 ? "text-destructive" : lucro !== null ? "text-success" : ""}`}>
-                      {brl(lucro)}
-                    </td>
                     <td className="whitespace-nowrap px-3 py-3">
                       <Button type="button" variant="ghost" size="icon" aria-label="Editar linha" onClick={() => startEdit(r)}>
                         <Pencil className="h-4 w-4" />
@@ -604,11 +617,6 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
                 <td className="px-3 py-3">{pctFmt(totals.ctrMedio)}</td>
                 <td className="px-3 py-3">{intFmt(totals.ic)}</td>
                 <td className="whitespace-nowrap px-3 py-3">{brl(totals.custoPorIc)}</td>
-                <td className="px-3 py-3">{intFmt(totals.compras)}</td>
-                <td className="whitespace-nowrap px-3 py-3">{brl(totals.faturamento)}</td>
-                <td className={`whitespace-nowrap px-3 py-3 ${totals.lucro !== null && totals.lucro < 0 ? "text-destructive" : totals.lucro !== null ? "text-success" : ""}`}>
-                  {brl(totals.lucro)}
-                </td>
                 <td />
               </tr>
             </tfoot>
@@ -616,7 +624,7 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
         </Card>
       )}
       <p className="text-xs text-muted-foreground">
-        Custo por IC = gasto ÷ IC (— quando IC é 0). Custo total = gasto + imposto do Meta. Lucro e ROAS já descontam o imposto quando ele está lançado.
+        Custo por IC = gasto ÷ IC (— quando IC é 0). Custo total = gasto + imposto do Meta. Vendas e faturamento vêm da Hotmart (não da Utmify); lucro = faturamento Hotmart − gasto com imposto.
       </p>
 
       {/* Adicionar / editar */}
@@ -638,8 +646,6 @@ export function GastoTrafegoView({ workspaceId, userId }: Props) {
               {field("Visitas na página", "visitas", { inputMode: "numeric" })}
               {field("CTR (%)", "ctr", { inputMode: "decimal", placeholder: "2,35" })}
               {field("IC", "ic", { inputMode: "numeric" })}
-              {field("Compras", "compras", { inputMode: "numeric" })}
-              {field("Faturamento (R$)", "faturamento", { inputMode: "decimal" })}
               {field("Notas", "notas", { placeholder: "Parcial até 09:06" })}
             </div>
             <div className="mt-4 flex flex-wrap justify-end gap-2">
