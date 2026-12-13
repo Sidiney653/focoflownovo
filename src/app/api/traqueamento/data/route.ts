@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
       .select("report_date,product,campaign,spend,meta_tax,clicks,page_views,ctr,ic,purchases,revenue")
       .eq("workspace_id", workspaceId).gte("report_date", from).lte("report_date", to).limit(5000),
     supabase.from("hotmart_events")
-      .select("id,event_type,transaction,product_name,status,value,currency,buyer_name,buyer_email_masked,utm_source,utm_medium,utm_campaign,utm_content,utm_term,sck,event_at,created_at")
+      .select("id,event_type,transaction,product_name,status,value,currency,buyer_name,buyer_email_masked,utm_source,utm_medium,utm_campaign,utm_content,utm_term,sck,event_at,created_at,payment_type,country")
       .eq("workspace_id", workspaceId).eq("is_test", false)
       .gte("created_at", `${from}T00:00:00-03:00`).lte("created_at", `${to}T23:59:59-03:00`)
       .order("created_at", { ascending: false }).limit(3000),
@@ -122,7 +122,7 @@ export async function GET(request: NextRequest) {
 
   const taxFee = fees.find((f) => f.kind === "meta_tax");
   const taxRate = taxFee?.percent != null ? Number(taxFee.percent) / 100 : META_TAX_RATE;
-  const extraFees = fees.filter((f) => f.kind === "fee")
+  const extraFees = fees.filter((f) => f.kind === "fee" || f.kind === "tax")
     .reduce((a, f) => a + (Number(f.amount) || 0) + (revenueBrl * (Number(f.percent) || 0)) / 100, 0);
   const productCosts = fees.filter((f) => f.kind === "product_cost")
     .reduce((a, f) => {
@@ -146,6 +146,26 @@ export async function GET(request: NextRequest) {
     d.pageViews += Number(t.page_views) || 0; d.ic += Number(t.ic) || 0;
   }
 
+  const { data: pixelEvents } = await supabase.from("tracking_pixel_events")
+    .select("id,pixel_id,event_name,event_id,status,detail,url,value,currency,created_at")
+    .eq("workspace_id", workspaceId)
+    .gte("created_at", `${from}T00:00:00-03:00`).lte("created_at", `${to}T23:59:59-03:00`)
+    .order("created_at", { ascending: false }).limit(300);
+  const agg = (key: (e: (typeof events)[number]) => string) => {
+    const m = new Map<string, { name: string; sales: number; revenueUsd: number }>();
+    for (const e of events) {
+      if (e.event_type !== "PURCHASE_APPROVED") continue;
+      const k = key(e) || "N/A";
+      const cur = m.get(k) ?? { name: k, sales: 0, revenueUsd: 0 };
+      cur.sales += 1; cur.revenueUsd += e.currency === "USD" ? Number(e.value) || 0 : 0;
+      m.set(k, cur);
+    }
+    return [...m.values()].sort((a, b) => b.revenueUsd - a.revenueUsd);
+  };
+  const weekdayNames = ["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
+  const byPayment = agg((e) => (e as Record<string,unknown>).payment_type as string || "N/A");
+  const byCountry = agg((e) => (e as Record<string,unknown>).country as string || "N/A");
+  const byWeekday = agg((e) => weekdayNames[new Date(e.event_at ?? e.created_at).getDay()]);
   const byHour = Array.from({ length: 24 }, (_, h) => ({ hour: h, sales: 0, revenueUsd: 0 }));
   const bySource = new Map<string, { name: string; sales: number; revenueUsd: number; pending: number }>();
   for (const e of events) {
@@ -182,6 +202,7 @@ export async function GET(request: NextRequest) {
     bumps: [...byProduct.values()].filter((p) => p.kind === "order_bump"),
     upsell: [...byProduct.values()].filter((p) => p.kind === "upsell_downsell"),
     bySource: [...bySource.values()].sort((a, b) => b.revenueUsd - a.revenueUsd),
+    byPayment, byCountry, byWeekday, pixelEvents: pixelEvents ?? [],
     byHour,
     daily: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)),
     events: events.slice(0, 500),
