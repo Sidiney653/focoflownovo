@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { graphGet, metaToken, timeRangeParam } from "@/lib/traqueamento/meta";
+import { actionValue, graphGet, metaToken, timeRangeParam } from "@/lib/traqueamento/meta";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -34,8 +34,9 @@ export async function GET(request: NextRequest) {
       const json = await graphGet(`${id}/insights`, params);
       const points = (Array.isArray(json.data) ? json.data : []).map((d) => {
         const r = d as Record<string, unknown>;
-        const actions = Array.isArray(r.actions) ? (r.actions as Record<string, unknown>[]) : [];
-        const pv = actions.filter((a) => a.action_type === "landing_page_view").reduce((a, x) => a + num(x.value), 0);
+        // Maior landing_page_view da linha, sem somar duplicados de
+        // janela de atribuição (mesma regra do funil/Resumo).
+        const pv = actionValue(r.actions, ["landing_page_view"]);
         return {
           label: granularity === "hora"
             ? String(r.hourly_stats_aggregated_by_advertiser_time_zone ?? "").slice(0, 5)
