@@ -58,6 +58,7 @@ interface DataPayload {
     chargebacks: number; cancelled: number; approvedEvents: number; extraFees: number;
     impressions?: number; reach?: number; viewContent?: number; pixelPageViews?: number; pixelIc?: number;
     leads?: number; grossUsd?: number; refundedUsd?: number; chargebackUsd?: number;
+    metaPageViews?: number | null; pageViewsSource?: string; icSource?: string; initiatedOrders?: number;
     productCosts: number; expenses: number; profit: number; roas: number; roi: number;
     margin: number; cpa: number | null; ticketUsd: number | null; approvalRate: number | null;
   };
@@ -524,10 +525,12 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
       { key: "cliques", label: "Cliques no link", group: "Tráfego (Meta)", value: t.clicks, format: intLocale, sub: "Meta Ads" },
       { key: "ctr", label: "CTR", group: "Tráfego (Meta)", value: (div(t.clicks, t.impressions ?? 0) ?? 0) * 100, format: (n) => ((t.impressions ?? 0) ? `${num2(n)}%` : "N/A"), sub: "cliques \u00f7 impressões" },
       { key: "cpc", label: "CPC", group: "Tráfego (Meta)", value: div(t.spend, t.clicks) ?? 0, format: (n) => (t.clicks ? brl(n) : "N/A"), sub: "custo por clique" },
-      { key: "visitas", label: "Visitas na página", group: "Funil", value: t.pageViews, format: intLocale, sub: `${t.pixelPageViews ?? 0} pelo pixel próprio` },
+      { key: "visitas", label: "Visitas na página", group: "Funil", value: t.pageViews, format: intLocale, sub: t.pageViewsSource === "meta" ? "landing page views do Meta Ads" : "pixel próprio (sem Meta ao vivo)" },
       { key: "custoVisita", label: "Custo por visita", group: "Funil", value: div(t.spend, t.pageViews) ?? 0, format: (n) => (t.pageViews ? brl(n) : "N/A"), sub: "gasto \u00f7 visitas" },
       { key: "viewContent", label: "ViewContent", group: "Funil", value: t.viewContent ?? 0, format: intLocale, sub: "pixel próprio" },
-      { key: "ic", label: "IC (checkout iniciado)", group: "Funil", value: t.ic, format: intLocale, sub: `${t.pixelIc ?? 0} pelo pixel próprio` },
+      { key: "ic", label: "IC (checkout iniciado)", group: "Funil", value: t.ic, format: intLocale, sub: "pedidos Hotmart iniciados (pendentes + aprovados)" },
+      { key: "pixelIc", label: "IC pelo pixel próprio", group: "Funil", value: t.pixelIc ?? 0, format: intLocale, sub: "cliques no botão de compra (fora do funil)" },
+      { key: "pixelVisitas", label: "Visitas pelo pixel próprio", group: "Funil", value: t.pixelPageViews ?? 0, format: intLocale, sub: "inclui visita direta/recarregamento; fora do funil" },
       { key: "custoIc", label: "Custo por IC", group: "Funil", value: div(t.spend, t.ic) ?? 0, format: (n) => (t.ic ? brl(n) : "N/A"), sub: "gasto \u00f7 IC" },
       { key: "convVisitaIc", label: "Conversão visita \u2192 IC", group: "Funil", value: (div(t.ic, t.pageViews) ?? 0) * 100, format: (n) => (t.pageViews ? `${num2(n)}%` : "N/A"), sub: "IC \u00f7 visitas" },
       { key: "convIcVenda", label: "Conversão IC \u2192 venda", group: "Funil", value: (div(t.sales, t.ic) ?? 0) * 100, format: (n) => (t.ic ? `${num2(n)}%` : "N/A"), sub: "vendas \u00f7 IC" },
@@ -830,7 +833,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
                 onClick={() => { if (!showFunnelColor) setFunnelColorSnapshot(funnelColor); setShowFunnelColor((v) => !v); }}
                 className={`rounded-full p-1.5 hover:bg-white/15 ${showFunnelColor ? "bg-white/20" : ""}`}>
                 <Palette className="h-4 w-4" /></button>
-              <span title="Percentuais relativos aos cliques (100%). Cliques e visitas do Meta/pixel, ICs e vendas da Hotmart.">
+              <span title="Percentuais relativos aos cliques (100%). Cliques e Vis. Página (landing page views) do Meta Ads; ICs = pedidos Hotmart iniciados (pendentes + aprovados); vendas da Hotmart. Pixel próprio é métrica separada e não entra no funil.">
                 <Info className="h-4 w-4 text-slate-400" />
               </span>
             </span>
@@ -839,6 +842,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
           <ConversionFunnel stages={funnel} hideValues={resumoLayout.hideValues} from={funnelColor.from} to={funnelColor.to} />
           <p className="mt-1 text-xs text-slate-400">
             Custo por visita {moneyOrDash(div(t.spend, t.pageViews))} · custo por IC {moneyOrDash(div(t.spend, t.ic))}
+            <span className="block">Fonte: cliques e Vis. Página do Meta Ads (landing page views) · ICs e vendas da Hotmart (pedidos iniciados) · pixel próprio ({t.pixelPageViews ?? 0} visitas, {t.pixelIc ?? 0} IC) é métrica separada, fora do funil · eventos de teste não contam</span>
           </p>
         </Card>
 
