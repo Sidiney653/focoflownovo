@@ -169,3 +169,13 @@ curl -X POST https://focoflownovo.vercel.app/api/muse/ofertas \
   nuvem depois de rodar `supabase/SQL-PARA-RODAR-AGORA.sql` uma vez no
   SQL Editor do Supabase. Antes disso salvam no aparelho, avisam na
   tela e sobem sozinhos quando as tabelas existirem.
+
+## Aprovadas → Webdesigner (automático, 2026-12-13)
+
+`GET /api/muse/ofertas` (Bearer) retorna `ofertasDoClaude` (não aprovadas),
+`ofertasAprovadas` (approved=true, qualquer origem, com sales_link/price/
+facebook_profile_url) e `excluidas`. Cron `focoflow-aprovadas-webdesigner`
+a cada 5 min lê `ofertasAprovadas`, dedupe por id+link em
+`hidden_files/aprovadas-webdesigner.md` e entrega cada aprovada nova ao
+espaço Webdesigner via `receiveapprovedoffer`, avisando o Sidiney.
+Sem aprovada nova: silêncio. Aprovação continua sendo só dele, no card.
