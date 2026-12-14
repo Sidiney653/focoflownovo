@@ -746,7 +746,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
                   }} />
                 </label>
                 <Button size="sm" variant="outline" onClick={() => { if (layoutSnapshot) saveResumoLayout(layoutSnapshot); setShowCustomize(false); }}>Cancelar</Button>
-                <Button size="sm" onClick={() => { saveResumoLayout(resumoLayout); setShowCustomize(false); toast.success("Resumo salvo."); }}>Salvar</Button>
+                <Button size="sm" onClick={() => { saveResumoLayout(resumoLayout); setShowCustomize(false); toast.success("Resumo salvo."); loadData(true); }}>Salvar</Button>
               </span>
             </div>
             <div>
@@ -756,10 +756,10 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
                   <span key={c.key} draggable
                     onDragStart={(e) => { setDragKey(c.key); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", c.key); }}
                     onDragEnd={() => { setDragKey(null); setDragOverKey(null); }}
-                    onDragOver={(e) => { e.preventDefault(); setDragOverKey(c.key); }}
+                    onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setDragOverKey(c.key); if (dragKey && dragKey !== c.key) reorderCard(dragKey, c.key); }}
                     onDrop={(e) => { e.preventDefault(); const from = e.dataTransfer.getData("text/plain") || dragKey; if (from) reorderCard(from, c.key); setDragKey(null); setDragOverKey(null); }}
                     className={`flex cursor-grab items-center gap-1 rounded-full border bg-primary/10 px-2 py-1 text-xs font-medium active:cursor-grabbing ${dragKey === c.key ? "opacity-40" : ""} ${dragOverKey === c.key && dragKey !== c.key ? "ring-2 ring-primary" : ""}`}>
-                    <GripVertical className="h-3.5 w-3.5 text-muted-foreground" />{c.label}
+                    <GripVertical className="pointer-events-none h-3.5 w-3.5 text-muted-foreground" /><span className="pointer-events-none">{c.label}</span>
                     <button type="button" aria-label={`Mover ${c.label} para trás`} disabled={i === 0} onClick={() => moveCard(c.key, -1)} className="disabled:opacity-30"><ChevronUp className="h-3.5 w-3.5 -rotate-90" /></button>
                     <button type="button" aria-label={`Mover ${c.label} para frente`} disabled={i === cards.length - 1} onClick={() => moveCard(c.key, 1)} className="disabled:opacity-30"><ChevronDown className="h-3.5 w-3.5 -rotate-90" /></button>
                     <button type="button" aria-label={`Remover ${c.label}`} onClick={() => toggleCard(c.key)}><Trash2 className="h-3.5 w-3.5 text-red-500" /></button>
@@ -789,14 +789,14 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
         )}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {cards.map((c, i) => (
-            <Card key={c.key}
+            <Card key={`${c.key}-${selectedKeys.indexOf(c.key)}`} data-card-key={c.key}
               draggable={showCustomize}
               onDragStart={(e) => { setDragKey(c.key); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", c.key); }}
               onDragEnd={() => { setDragKey(null); setDragOverKey(null); }}
-              onDragOver={(e) => { if (showCustomize) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setDragOverKey(c.key); } }}
+              onDragOver={(e) => { if (showCustomize) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setDragOverKey(c.key); if (dragKey && dragKey !== c.key) reorderCard(dragKey, c.key); } }}
               onDrop={(e) => { e.preventDefault(); const from = e.dataTransfer.getData("text/plain") || dragKey; if (from) reorderCard(from, c.key); setDragKey(null); setDragOverKey(null); }}
               className={`relative border-l-4 p-4 ${accent} ${c.key === "vendasPais" ? "col-span-2 lg:col-span-4" : c.kind === "widget" ? "col-span-2" : ""} ${showCustomize ? "cursor-grab ring-1 ring-dashed ring-primary/40 active:cursor-grabbing" : ""} ${dragKey === c.key ? "opacity-40" : ""} ${dragOverKey === c.key && dragKey !== c.key ? "ring-2 ring-primary" : ""}`}
-              style={{ animation: `card-in .5s ${i * 60}ms both` }}>
+              style={c.kind === "widget" ? undefined : { animation: `card-in .5s ${i * 60}ms both` }}>
               {showCustomize && (
                 <span className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
                   <GripVertical className="h-3.5 w-3.5" />arraste</span>)}
