@@ -525,7 +525,7 @@ export function OfertasValidadasView({
         <div className="grid gap-4 lg:grid-cols-2">
           {visible.map((offer, idx) => {
             const days = daysRunning(offer.adsStartedOn);
-            const removed = offer.adCount === 0;
+            const removed = offer.adCount === 0 && offer.checkStatus === "ok" && offer.observations.length > 0;
             const isFetching = offer.checkStatus === "buscando" || fetchingIds.has(offer.id);
             const chartData = [...offer.observations].sort((a, b) => a.date.localeCompare(b.date));
             const lastIdx = chartData.length - 1;
