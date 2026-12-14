@@ -9,9 +9,9 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import {
-  BarChart3, Bell, Building2, Check, Copy, Download, FileText, Filter,
+  BarChart3, Bell, Building2, Check, ChevronDown, ChevronUp, Copy, Download, Eye, EyeOff, FileText, Filter,
   Image as ImageIcon, Layers, Link2, Megaphone, MousePointerClick, Play,
-  Plus, Radio, Receipt, RefreshCw, Scale, Settings, ShoppingBag,
+  Palette, Pencil, Plus, Radio, Receipt, RefreshCw, RotateCcw, Scale, Settings, ShoppingBag,
   ShoppingCart, SlidersHorizontal, Trash2, TrendingUp, Wallet, XCircle, Zap,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -56,6 +56,7 @@ interface DataPayload {
     revenueUsd: number; revenueBrl: number; sales: number; spend: number; tax: number;
     clicks: number; pageViews: number; ic: number; pending: number; refunded: number;
     chargebacks: number; cancelled: number; approvedEvents: number; extraFees: number;
+    impressions?: number; reach?: number; viewContent?: number; pixelPageViews?: number; pixelIc?: number;
     productCosts: number; expenses: number; profit: number; roas: number; roi: number;
     margin: number; cpa: number | null; ticketUsd: number | null; approvalRate: number | null;
   };
@@ -148,6 +149,10 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
   const [crud, setCrud] = useState<Record<string, Record<string, unknown>[]>>({});
   const [crudError, setCrudError] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<Record<string, unknown> | null>(null);
+  const [showCustomize, setShowCustomize] = useState(false);
+  const [resumoLayout, setResumoLayout] = useState<{ fatias?: string[]; principal?: string[]; accent?: string; hideValues?: boolean }>(() => {
+    try { return JSON.parse(localStorage.getItem("traq-resumo-layout") || "{}"); } catch { return {}; }
+  });
 
   const taxRate = data?.taxRate ?? 0.1382;
   const profitOf = useCallback((r: { revenue: number; spend: number }) => r.revenue - r.spend * (1 + taxRate), [taxRate]);
@@ -196,6 +201,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
     if (p) {
       setPrefs(p as Record<string, unknown>);
       if (Array.isArray(p.columns) && p.columns.length) setVisibleCols(p.columns as string[]);
+      if (p.resumo_layout && typeof p.resumo_layout === "object") setResumoLayout(p.resumo_layout as typeof resumoLayout);
     }
   }, [workspaceId]);
 
@@ -232,6 +238,12 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
         { onConflict: "workspace_id" });
     if (error) toast.error("Preferência salva só neste aparelho (migration 0022 pendente).");
     else loadPrefs();
+  }
+
+  function saveResumoLayout(next: typeof resumoLayout) {
+    setResumoLayout(next);
+    try { localStorage.setItem("traq-resumo-layout", JSON.stringify(next)); } catch { /* ignore */ }
+    savePrefs({ resumo_layout: next });
   }
 
   const selectCls = "w-full rounded-lg border bg-background px-3 py-2 text-sm";
@@ -296,16 +308,72 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
   // ---------- Resumo ----------
   function renderResumo() {
     if (!t || !data) return <Card className="p-6 text-sm text-muted-foreground">{loading ? "Carregando…" : "Sem dados."}</Card>;
-    const cards = [
-      { label: "Faturamento líquido", value: t.revenueUsd, format: (n: number) => `${usd(n)}`, sub: `≈ ${brl(t.revenueBrl)}` },
-      { label: "Gastos com anúncios", value: t.spend, format: brl, sub: `+ imposto ${brl(t.tax)}` },
-      { label: "Lucro", value: t.profit, format: brl, sub: `margem ${pct(t.margin)}` },
-      { label: "ROAS / ROI", value: t.roas, format: (n: number) => num2(n), sub: `ROI ${num2(t.roi)}` },
-      { label: "Vendas aprovadas", value: t.sales, format: (n: number) => String(Math.round(n)), sub: `ticket ${t.ticketUsd ? usd(t.ticketUsd) : "—"}` },
-      { label: "CPA", value: t.cpa ?? 0, format: (n: number) => (t.cpa ? brl(n) : "N/A"), sub: "gasto ÷ vendas" },
-      { label: "Vendas pendentes (IC)", value: t.pending, format: (n: number) => String(Math.round(n)), sub: `${t.ic} IC no funil` },
-      { label: "Taxa de aprovação", value: (t.approvalRate ?? 0) * 100, format: (n: number) => (t.approvalRate === null ? "—" : `${num2(n)}%`), sub: `${t.refunded} reemb. · ${t.chargebacks} chargeback` },
+    const bumpsAgg = data.bumps.reduce((a, b) => ({ sales: a.sales + b.sales, revenueUsd: a.revenueUsd + b.revenueUsd }), { sales: 0, revenueUsd: 0 });
+    const upsellAgg = data.upsell.reduce((a, b) => ({ sales: a.sales + b.sales, revenueUsd: a.revenueUsd + b.revenueUsd }), { sales: 0, revenueUsd: 0 });
+    const int = (n: number) => String(Math.round(n));
+    const intLocale = (n: number) => Math.round(n).toLocaleString("pt-BR");
+    interface ResumoCard { key: string; label: string; group: string; value: number; format: (n: number) => string; sub: string }
+    const ALL_CARDS: ResumoCard[] = [
+      { key: "faturamento", label: "Faturamento líquido", group: "Financeiro", value: t.revenueUsd, format: (n) => usd(n), sub: `\u2248 ${brl(t.revenueBrl)}` },
+      { key: "faturamentoBrl", label: "Faturamento (R$)", group: "Financeiro", value: t.revenueBrl, format: brl, sub: usd(t.revenueUsd) },
+      { key: "gasto", label: "Gastos com anúncios", group: "Financeiro", value: t.spend, format: brl, sub: `+ imposto ${brl(t.tax)}` },
+      { key: "imposto", label: "Imposto Meta", group: "Financeiro", value: t.tax, format: brl, sub: `${num2(taxRate * 100)}% do gasto` },
+      { key: "gastoTotal", label: "Gasto total (c/ imposto)", group: "Financeiro", value: t.spend + t.tax, format: brl, sub: "anúncios + imposto" },
+      { key: "lucro", label: "Lucro", group: "Financeiro", value: t.profit, format: brl, sub: `margem ${pct(t.margin)}` },
+      { key: "margem", label: "Margem de lucro", group: "Financeiro", value: t.margin * 100, format: (n) => `${num2(n)}%`, sub: "lucro \u00f7 faturamento" },
+      { key: "roas", label: "ROAS", group: "Financeiro", value: t.roas, format: num2, sub: "faturamento \u00f7 gasto" },
+      { key: "roi", label: "ROI", group: "Financeiro", value: t.roi, format: num2, sub: "lucro \u00f7 gasto total" },
+      { key: "despesas", label: "Despesas", group: "Financeiro", value: t.expenses, format: brl, sub: "aba Despesas" },
+      { key: "taxasExtras", label: "Taxas extras", group: "Financeiro", value: t.extraFees, format: brl, sub: "aba Taxas" },
+      { key: "custoProduto", label: "Custo de produto", group: "Financeiro", value: t.productCosts, format: brl, sub: "por venda cadastrado" },
+      { key: "lucroPorVenda", label: "Lucro por venda", group: "Financeiro", value: div(t.profit, t.sales) ?? 0, format: (n) => (t.sales ? brl(n) : "N/A"), sub: "lucro \u00f7 vendas" },
+      { key: "impressoes", label: "Impressões", group: "Tráfego (Meta)", value: t.impressions ?? 0, format: intLocale, sub: "Meta Ads" },
+      { key: "alcance", label: "Alcance", group: "Tráfego (Meta)", value: t.reach ?? 0, format: intLocale, sub: "pessoas alcançadas" },
+      { key: "cpm", label: "CPM", group: "Tráfego (Meta)", value: div(t.spend * 1000, t.impressions ?? 0) ?? 0, format: (n) => ((t.impressions ?? 0) ? brl(n) : "N/A"), sub: "custo por mil impressões" },
+      { key: "cliques", label: "Cliques no link", group: "Tráfego (Meta)", value: t.clicks, format: intLocale, sub: "Meta Ads" },
+      { key: "ctr", label: "CTR", group: "Tráfego (Meta)", value: (div(t.clicks, t.impressions ?? 0) ?? 0) * 100, format: (n) => ((t.impressions ?? 0) ? `${num2(n)}%` : "N/A"), sub: "cliques \u00f7 impressões" },
+      { key: "cpc", label: "CPC", group: "Tráfego (Meta)", value: div(t.spend, t.clicks) ?? 0, format: (n) => (t.clicks ? brl(n) : "N/A"), sub: "custo por clique" },
+      { key: "visitas", label: "Visitas na página", group: "Funil", value: t.pageViews, format: intLocale, sub: `${t.pixelPageViews ?? 0} pelo pixel próprio` },
+      { key: "custoVisita", label: "Custo por visita", group: "Funil", value: div(t.spend, t.pageViews) ?? 0, format: (n) => (t.pageViews ? brl(n) : "N/A"), sub: "gasto \u00f7 visitas" },
+      { key: "viewContent", label: "ViewContent", group: "Funil", value: t.viewContent ?? 0, format: intLocale, sub: "pixel próprio" },
+      { key: "ic", label: "IC (checkout iniciado)", group: "Funil", value: t.ic, format: intLocale, sub: `${t.pixelIc ?? 0} pelo pixel próprio` },
+      { key: "custoIc", label: "Custo por IC", group: "Funil", value: div(t.spend, t.ic) ?? 0, format: (n) => (t.ic ? brl(n) : "N/A"), sub: "gasto \u00f7 IC" },
+      { key: "convVisitaIc", label: "Conversão visita \u2192 IC", group: "Funil", value: (div(t.ic, t.pageViews) ?? 0) * 100, format: (n) => (t.pageViews ? `${num2(n)}%` : "N/A"), sub: "IC \u00f7 visitas" },
+      { key: "convIcVenda", label: "Conversão IC \u2192 venda", group: "Funil", value: (div(t.sales, t.ic) ?? 0) * 100, format: (n) => (t.ic ? `${num2(n)}%` : "N/A"), sub: "vendas \u00f7 IC" },
+      { key: "convGeral", label: "Conversão geral", group: "Funil", value: (div(t.sales, t.pageViews) ?? 0) * 100, format: (n) => (t.pageViews ? `${num2(n)}%` : "N/A"), sub: "vendas \u00f7 visitas" },
+      { key: "vendas", label: "Vendas aprovadas", group: "Vendas", value: t.sales, format: int, sub: `ticket ${t.ticketUsd ? usd(t.ticketUsd) : "\u2014"}` },
+      { key: "pendentes", label: "Vendas pendentes (IC)", group: "Vendas", value: t.pending, format: int, sub: `${t.ic} IC no funil` },
+      { key: "vendasTotais", label: "Vendas totais", group: "Vendas", value: t.sales + t.pending, format: int, sub: "aprovadas + pendentes" },
+      { key: "cpa", label: "CPA", group: "Vendas", value: t.cpa ?? 0, format: (n) => (t.cpa ? brl(n) : "N/A"), sub: "gasto \u00f7 vendas" },
+      { key: "ticket", label: "Ticket médio", group: "Vendas", value: t.ticketUsd ?? 0, format: (n) => (t.ticketUsd ? usd(n) : "N/A"), sub: `\u2248 ${t.ticketUsd ? brl(t.ticketUsd * COTACAO_USD_BRL) : "\u2014"}` },
+      { key: "aprovacao", label: "Taxa de aprovação", group: "Vendas", value: (t.approvalRate ?? 0) * 100, format: (n) => (t.approvalRate === null ? "\u2014" : `${num2(n)}%`), sub: `${t.refunded} reemb. \u00b7 ${t.chargebacks} chargeback` },
+      { key: "canceladas", label: "Canceladas", group: "Vendas", value: t.cancelled, format: int, sub: "Hotmart" },
+      { key: "reembolsos", label: "Reembolsos", group: "Vendas", value: t.refunded, format: int, sub: "Hotmart" },
+      { key: "chargeback", label: "Chargebacks", group: "Vendas", value: t.chargebacks, format: int, sub: "Hotmart" },
+      { key: "bumpsQtd", label: "Order bumps (qtd)", group: "Order bump / Upsell", value: bumpsAgg.sales, format: int, sub: usd(bumpsAgg.revenueUsd) },
+      { key: "bumpsValor", label: "Order bumps (valor)", group: "Order bump / Upsell", value: bumpsAgg.revenueUsd, format: (n) => usd(n), sub: `${bumpsAgg.sales} venda(s)` },
+      { key: "upsellQtd", label: "Upsell/downsell (qtd)", group: "Order bump / Upsell", value: upsellAgg.sales, format: int, sub: usd(upsellAgg.revenueUsd) },
+      { key: "upsellValor", label: "Upsell/downsell (valor)", group: "Order bump / Upsell", value: upsellAgg.revenueUsd, format: (n) => usd(n), sub: `${upsellAgg.sales} venda(s)` },
     ];
+    const DEFAULT_CARDS = ["faturamento", "gasto", "lucro", "roas", "vendas", "cpa", "pendentes", "aprovacao"];
+    const selectedKeys = (resumoLayout[dashboard]?.length ? resumoLayout[dashboard]! : DEFAULT_CARDS)
+      .filter((k) => ALL_CARDS.some((c) => c.key === k));
+    const cards = selectedKeys.map((k) => ALL_CARDS.find((c) => c.key === k)!).filter(Boolean);
+    const accentCls: Record<string, string> = {
+      primary: "border-l-primary", violet: "border-l-violet-500", sky: "border-l-sky-500",
+      emerald: "border-l-emerald-500", amber: "border-l-amber-500", rose: "border-l-rose-500",
+    };
+    const accent = accentCls[resumoLayout.accent ?? "primary"] ?? accentCls.primary;
+    const moveCard = (key: string, dir: -1 | 1) => {
+      const arr = [...selectedKeys]; const i = arr.indexOf(key); const j = i + dir;
+      if (i < 0 || j < 0 || j >= arr.length) return;
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+      saveResumoLayout({ ...resumoLayout, [dashboard]: arr });
+    };
+    const toggleCard = (key: string) => {
+      const arr = selectedKeys.includes(key) ? selectedKeys.filter((k) => k !== key) : [...selectedKeys, key];
+      saveResumoLayout({ ...resumoLayout, [dashboard]: arr });
+    };
     const bumpsTotal = data.bumps.reduce((a, b) => ({ sales: a.sales + b.sales, revenueUsd: a.revenueUsd + b.revenueUsd }), { sales: 0, revenueUsd: 0 });
     const funnel = [
       { label: "Cliques", value: t.clicks }, { label: "Vis. página", value: t.pageViews },
@@ -317,12 +385,53 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
     const goalProfit = Number(prefs?.daily_goal_profit) || 0;
     return (
       <div className="space-y-4">
+        {showCustomize && (
+          <Card className="space-y-3 border-primary/40 p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-semibold">Personalizar Resumo \u2014 {dashboard === "fatias" ? "FATIAS DE BOLO 01" : "Principal"}</h3>
+              <span className="text-xs text-muted-foreground">Adicione, remova e reordene os cartões. Salva sozinho na sua conta.</span>
+              <Button size="sm" variant="outline" className="ml-auto" onClick={() => saveResumoLayout({ ...resumoLayout, [dashboard]: DEFAULT_CARDS })}>
+                <RotateCcw className="mr-1 h-4 w-4" />Restaurar padrão</Button>
+              <Button size="sm" onClick={() => setShowCustomize(false)}>Concluir</Button>
+            </div>
+            <div>
+              <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">No seu Resumo ({selectedKeys.length})</div>
+              <div className="flex flex-wrap gap-1.5">
+                {cards.map((c, i) => (
+                  <span key={c.key} className="flex items-center gap-1 rounded-full border bg-primary/10 px-2 py-1 text-xs font-medium">
+                    {c.label}
+                    <button type="button" aria-label={`Mover ${c.label} para trás`} disabled={i === 0} onClick={() => moveCard(c.key, -1)} className="disabled:opacity-30"><ChevronUp className="h-3.5 w-3.5 -rotate-90" /></button>
+                    <button type="button" aria-label={`Mover ${c.label} para frente`} disabled={i === cards.length - 1} onClick={() => moveCard(c.key, 1)} className="disabled:opacity-30"><ChevronDown className="h-3.5 w-3.5 -rotate-90" /></button>
+                    <button type="button" aria-label={`Remover ${c.label}`} onClick={() => toggleCard(c.key)}><Trash2 className="h-3.5 w-3.5 text-red-500" /></button>
+                  </span>
+                ))}
+                {cards.length === 0 && <span className="text-sm text-muted-foreground">Nenhum cartão \u2014 adicione abaixo.</span>}
+              </div>
+            </div>
+            {[...new Set(ALL_CARDS.map((c) => c.group))].map((g) => (
+              <div key={g}>
+                <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g}</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {ALL_CARDS.filter((c) => c.group === g).map((c) => {
+                    const on = selectedKeys.includes(c.key);
+                    return (
+                      <button key={c.key} type="button" onClick={() => toggleCard(c.key)}
+                        className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium ${on ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"}`}>
+                        {on ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}{c.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </Card>
+        )}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {cards.map((c, i) => (
-            <Card key={c.label} className="p-4" style={{ animation: `card-in .5s ${i * 60}ms both` }}>
+            <Card key={c.key} className={`border-l-4 p-4 ${accent}`} style={{ animation: `card-in .5s ${i * 60}ms both` }}>
               <div className="text-xs uppercase tracking-wide text-muted-foreground">{c.label}</div>
-              <div className="text-xl font-bold"><CountUp value={c.value} format={c.format} /></div>
-              <div className="text-xs text-muted-foreground">{c.sub}</div>
+              <div className="text-xl font-bold">{resumoLayout.hideValues ? "\u2022\u2022\u2022\u2022" : <CountUp value={c.value} format={c.format} />}</div>
+              <div className="text-xs text-muted-foreground">{resumoLayout.hideValues ? "" : c.sub}</div>
             </Card>
           ))}
         </div>
@@ -1126,12 +1235,25 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
         ))}
       </div>
 
-      {dashboard === "fatias" && tab === "resumo" && (
-        <Card className="border-primary/30 p-3 text-sm">
-          Dashboard <strong>FATIAS DE BOLO 01</strong> configurado: Rebanadas de Pastel PRO + Bases, order bumps
-          (Cheesecakes, Brownies, Postres en Vaso, Rellenos, Vitrina) e upsell/downsell Taller — tudo rastreado
-          separado por produto e somado no faturamento/lucro.
-        </Card>
+      {tab === "resumo" && (
+        <div className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-white dark:bg-slate-800">
+          <span className="font-semibold">Dashboard - {dashboard === "fatias" ? "FATIAS DE BOLO 01" : "Principal"}</span>
+          <span className="ml-auto flex items-center gap-1">
+            <button type="button" title={resumoLayout.hideValues ? "Mostrar valores" : "Ocultar valores"} aria-label="Ocultar ou mostrar valores"
+              onClick={() => saveResumoLayout({ ...resumoLayout, hideValues: !resumoLayout.hideValues })}
+              className="rounded-full p-1.5 hover:bg-white/15">
+              {resumoLayout.hideValues ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+            </button>
+            <button type="button" title="Cor dos cartões" aria-label="Trocar cor dos cartões"
+              onClick={() => { const order = ["primary", "violet", "sky", "emerald", "amber", "rose"];
+                const next = order[(order.indexOf(resumoLayout.accent ?? "primary") + 1) % order.length];
+                saveResumoLayout({ ...resumoLayout, accent: next }); }}
+              className="rounded-full p-1.5 hover:bg-white/15"><Palette className="h-5 w-5" /></button>
+            <button type="button" title="Personalizar Resumo (adicionar métricas)" aria-label="Personalizar Resumo"
+              onClick={() => setShowCustomize((v) => !v)}
+              className={`rounded-full p-1.5 hover:bg-white/15 ${showCustomize ? "bg-white/20" : ""}`}><Pencil className="h-5 w-5" /></button>
+          </span>
+        </div>
       )}
 
       {tab === "resumo" && renderResumo()}
