@@ -1,1 +1,39 @@
-LS0gMDAyODogY2FkYXN0cmEgcGl4ZWxzIHJlYWlzIGRvIFNpZGluZXkgbm8gVHJhcXVlYW1lbnRvIChpZGVtcG90ZW50ZSkuCi0tIEZBVElBUyAxNzE5MTQ3MTE5MDY1MTU0IChudW5jYSBlbSBkb23DrW5pbyBjw6Fwc3VsYSkgZSBDQVBTVUxBIDk2MjY1ODQyMzI3NjA2NS4KLS0gSURzIGRlIGNvbmZpZ3VyYcOnw6NvIGZpeG9zIHBhcmEgbyBzY3JpcHQgaW5zdGFsYWRvIG5hcyBww6FnaW5hcyBhcG9udGFyIGFxdWkuCmRvICQkCmRlY2xhcmUgd3MgdXVpZDsgZG9ubyB1dWlkOwpiZWdpbgogIHNlbGVjdCBpZCBpbnRvIHdzIGZyb20gcHVibGljLndvcmtzcGFjZXMgb3JkZXIgYnkgY3JlYXRlZF9hdCBhc2MgbGltaXQgMTsKICBzZWxlY3QgdXNlcl9pZCBpbnRvIGRvbm8gZnJvbSBwdWJsaWMud29ya3NwYWNlX21lbWJlcnMKICAgIHdoZXJlIHdvcmtzcGFjZV9pZCA9IHdzIGFuZCBzdGF0dXMgPSAnYWN0aXZlJyBvcmRlciBieSBjcmVhdGVkX2F0IGFzYyBsaW1pdCAxOwogIGlmIHdzIGlzIG51bGwgdGhlbiByYWlzZSBleGNlcHRpb24gJ3dvcmtzcGFjZSBuw6NvIGVuY29udHJhZG8nOyBlbmQgaWY7CgogIGluc2VydCBpbnRvIHB1YmxpYy50cmFja2luZ19waXhlbHMgKGlkLCB3b3Jrc3BhY2VfaWQsIGNyZWF0ZWRfYnksIG5hbWUsIGFjdGl2ZSwgc3VicGl4ZWxzLCBydWxlcykKICB2YWx1ZXMKICAgICgnYTNkYmVhOTctNmU3NC00MDIwLTgyMTYtNTk0Yjc3M2RlN2UzJywgd3MsIGRvbm8sICdQSVhFTCBGQVRJQVMgREUgQk9MTycsIHRydWUsCiAgICAgJ1t7InBpeGVsX2lkIjoiMTcxOTE0NzExOTA2NTE1NCIsImFwZWxpZG8iOiJGYXRpYXMifV0nOjpqc29uYiwKICAgICAneyJ2aWV3Q29udGVudCI6dHJ1ZSwiYWRkVG9DYXJ0IjpmYWxzZSwiaW5pdGlhdGVDaGVja291dCI6dHJ1ZSwibGVhZCI6Im5vbmUiLCJwdXJjaGFzZSI6ImFwcHJvdmVkIiwicHVyY2hhc2VQYXltZW50cyI6W10sIm1haW5Qcm9kdWN0c09ubHkiOmZhbHNlLCJ2YWx1ZU1vZGUiOiJ0b3RhbCIsInByb2R1Y3RzIjpbXSwiaXBNb2RlIjoiY2xpY2sifSc6Ompzb25iKSwKICAgICgnY2U3ZDg2YWEtODk4Ni00MWNkLTgxMGItZjRmNGI2NGEzMTg4Jywgd3MsIGRvbm8sICdQSVhFTCBDQVBTVUxBJywgdHJ1ZSwKICAgICAnW3sicGl4ZWxfaWQiOiI5NjI2NTg0MjMyNzYwNjUiLCJhcGVsaWRvIjoiQ8OhcHN1bGFzIn1dJzo6anNvbmIsCiAgICAgJ3sidmlld0NvbnRlbnQiOnRydWUsImFkZFRvQ2FydCI6ZmFsc2UsImluaXRpYXRlQ2hlY2tvdXQiOnRydWUsImxlYWQiOiJub25lIiwicHVyY2hhc2UiOiJhcHByb3ZlZCIsInB1cmNoYXNlUGF5bWVudHMiOltdLCJtYWluUHJvZHVjdHNPbmx5IjpmYWxzZSwidmFsdWVNb2RlIjoidG90YWwiLCJwcm9kdWN0cyI6W10sImlwTW9kZSI6ImNsaWNrIn0nOjpqc29uYikKICBvbiBjb25mbGljdCAoaWQpIGRvIHVwZGF0ZSBzZXQKICAgIHdvcmtzcGFjZV9pZCA9IGV4Y2x1ZGVkLndvcmtzcGFjZV9pZCwgbmFtZSA9IGV4Y2x1ZGVkLm5hbWUsIGFjdGl2ZSA9IHRydWUsCiAgICBzdWJwaXhlbHMgPSBleGNsdWRlZC5zdWJwaXhlbHMsIHJ1bGVzID0gZXhjbHVkZWQucnVsZXMsIHVwZGF0ZWRfYXQgPSBub3coKTsKCiAgLS0gQ29udGFzIE1ldGEgcmVhaXMgbm8gZGFzaGJvYXJkCiAgaW5zZXJ0IGludG8gcHVibGljLnRyYWNraW5nX2FkX2FjY291bnRzICh3b3Jrc3BhY2VfaWQsIGFjY291bnRfaWQsIG5hbWUsIGFjdGl2ZSkKICBzZWxlY3Qgd3MsIHYuYWNjb3VudF9pZCwgdi5uYW1lLCB0cnVlIGZyb20gKHZhbHVlcwogICAgKCcxNjY2MDQ3OTk0OTU5NzM4JywnQk9MTyBGQVRJQVMnKSwgKCcxOTMzMzczMzcxMzcyMTM2JywnS0lEUyBBVElWSURBREVTJykKICApIGFzIHYoYWNjb3VudF9pZCwgbmFtZSkKICB3aGVyZSBub3QgZXhpc3RzIChzZWxlY3QgMSBmcm9tIHB1YmxpYy50cmFja2luZ19hZF9hY2NvdW50cyBhCiAgICB3aGVyZSBhLndvcmtzcGFjZV9pZCA9IHdzIGFuZCBhLmFjY291bnRfaWQgPSB2LmFjY291bnRfaWQpOwplbmQgJCQ7CgotLSBFdmVudG9zIGRvIHBpeGVsOiBtZW1icm8gbMOqIG5vIGRhc2hib2FyZDsgZXNjcml0YSDDqSB2aWEgc2VydmljZSByb2xlIChlbmRwb2ludCkuCmFsdGVyIHRhYmxlIHB1YmxpYy50cmFja2luZ19waXhlbF9ldmVudHMgZW5hYmxlIHJvdyBsZXZlbCBzZWN1cml0eTsKZHJvcCBwb2xpY3kgaWYgZXhpc3RzICJ0cmFja2luZ19waXhlbF9ldmVudHM6IG1lbWJyb3MgdmVlbSIgb24gcHVibGljLnRyYWNraW5nX3BpeGVsX2V2ZW50czsKY3JlYXRlIHBvbGljeSAidHJhY2tpbmdfcGl4ZWxfZXZlbnRzOiBtZW1icm9zIHZlZW0iIG9uIHB1YmxpYy50cmFja2luZ19waXhlbF9ldmVudHMKICBmb3Igc2VsZWN0IHRvIGF1dGhlbnRpY2F0ZWQgdXNpbmcgKHB1YmxpYy5pc193b3Jrc3BhY2VfbWVtYmVyKHdvcmtzcGFjZV9pZCkpOwpncmFudCBzZWxlY3Qgb24gcHVibGljLnRyYWNraW5nX3BpeGVsX2V2ZW50cyB0byBhdXRoZW50aWNhdGVkOwpncmFudCBzZWxlY3QsIGluc2VydCwgdXBkYXRlLCBkZWxldGUgb24gcHVibGljLnRyYWNraW5nX3BpeGVscyB0byBhdXRoZW50aWNhdGVkOwo=
+-- 0028: cadastra pixels reais do Sidiney no Traqueamento (idempotente).
+-- FATIAS 1719147119065154 (nunca em domínio cápsula) e CAPSULA 962658423276065.
+-- IDs de configuração fixos para o script instalado nas páginas apontar aqui.
+do $$
+declare ws uuid; dono uuid;
+begin
+  select id into ws from public.workspaces order by created_at asc limit 1;
+  select user_id into dono from public.workspace_members
+    where workspace_id = ws and status = 'active' order by created_at asc limit 1;
+  if ws is null then raise exception 'workspace não encontrado'; end if;
+
+  insert into public.tracking_pixels (id, workspace_id, created_by, name, active, subpixels, rules)
+  values
+    ('a3dbea97-6e74-4020-8216-594b773de7e3', ws, dono, 'PIXEL FATIAS DE BOLO', true,
+     '[{"pixel_id":"1719147119065154","apelido":"Fatias"}]'::jsonb,
+     '{"viewContent":true,"addToCart":false,"initiateCheckout":true,"lead":"none","purchase":"approved","purchasePayments":[],"mainProductsOnly":false,"valueMode":"total","products":[],"ipMode":"click"}'::jsonb),
+    ('ce7d86aa-8986-41cd-810b-f4f4b64a3188', ws, dono, 'PIXEL CAPSULA', true,
+     '[{"pixel_id":"962658423276065","apelido":"Cápsulas"}]'::jsonb,
+     '{"viewContent":true,"addToCart":false,"initiateCheckout":true,"lead":"none","purchase":"approved","purchasePayments":[],"mainProductsOnly":false,"valueMode":"total","products":[],"ipMode":"click"}'::jsonb)
+  on conflict (id) do update set
+    workspace_id = excluded.workspace_id, name = excluded.name, active = true,
+    subpixels = excluded.subpixels, rules = excluded.rules, updated_at = now();
+
+  -- Contas Meta reais no dashboard
+  insert into public.tracking_ad_accounts (workspace_id, account_id, name, active)
+  select ws, v.account_id, v.name, true from (values
+    ('1666047994959738','BOLO FATIAS'), ('1933373371372136','KIDS ATIVIDADES')
+  ) as v(account_id, name)
+  where not exists (select 1 from public.tracking_ad_accounts a
+    where a.workspace_id = ws and a.account_id = v.account_id);
+end $$;
+
+-- Eventos do pixel: membro lê no dashboard; escrita é via service role (endpoint).
+alter table public.tracking_pixel_events enable row level security;
+drop policy if exists "tracking_pixel_events: membros veem" on public.tracking_pixel_events;
+create policy "tracking_pixel_events: membros veem" on public.tracking_pixel_events
+  for select to authenticated using (public.is_workspace_member(workspace_id));
+grant select on public.tracking_pixel_events to authenticated;
+grant select, insert, update, delete on public.tracking_pixels to authenticated;
