@@ -1622,8 +1622,9 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
         body: JSON.stringify({ csv }),
       });
       const json = await res.json().catch(() => ({})) as Record<string, unknown>;
-      if (!res.ok || !json.ok) throw new Error(String(json.error ?? "Falha na importação."));
-      setImportMsg(`Histórico importado: ${json.imported} pedido(s) novo(s), ${json.duplicates} já existiam (BRL real completado), ${json.ignored} linha(s) ignorada(s). IC e faturamento líquido atualizados.`);
+      if (!res.ok || !json.ok) throw new Error(String(json.error ?? `Falha na importação (HTTP ${res.status}). Tente de novo; reimportar não duplica.`));
+      const extras = [json.warning, ...(Array.isArray(json.errors) ? json.errors : [])].filter(Boolean).join(" ");
+      setImportMsg(`Histórico importado: ${json.imported} pedido(s) novo(s), ${json.duplicates} já existiam, ${json.ignored} linha(s) ignorada(s). IC e faturamento líquido atualizados.${extras ? ` Atenção: ${extras}` : ""}`);
       loadData();
     } catch (e) {
       setImportMsg(e instanceof Error ? e.message : "Falha na importação.");
