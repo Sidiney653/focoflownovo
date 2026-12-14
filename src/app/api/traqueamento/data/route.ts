@@ -117,24 +117,22 @@ export async function GET(request: NextRequest) {
   if (dbLinks?.length) linkedCampaigns = dbLinks.map((r) => ({
     id: String(r.campaign_id), accountId: String(r.account_id), name: String(r.campaign_name ?? ""),
   }));
-  const linkedAccounts = [...new Map(linkedCampaigns.map((c) => [c.accountId,
-    link.accounts.find((a) => a.id === c.accountId) ?? { id: c.accountId, name: `Conta ${c.accountId}` }])).values()];
+  // Dashboard = conta(s) inteira(s), igual Utmify/Gerenciador: FATIAS
+  // soma TODAS as campanhas da conta BOLO (incl. antigas pausadas com
+  // gasto no período). Filtrar só 01/09/10/11 excluía R$ 54,11 em 30d.
+  const linkedAccounts = link.accounts.map((a) => ({ ...a }));
   if (metaToken()) {
     try {
       const accountIds = linkedAccounts.map((a) => a.id);
       const metaRes = await fetchMetaRowsWithMeta("campaign", period, accountIds, from, to);
       metaStale = metaRes.stale; metaFetchedAt = metaRes.fetchedAt;
-      const ids = new Set(linkedCampaigns.map((c) => c.id));
-      const rows = metaRes.rows.filter((r) => ids.has(r.id));
-      // Auditoria Ads Manager: dashboard soma só campanhas vinculadas;
-      // gasto fora do vínculo é exposto (não escondido nem somado).
-      const unlinked = metaRes.rows.filter((r) => !ids.has(r.id) && r.spend > 0);
-      unlinkedSpend = unlinked.reduce((a, r) => a + r.spend, 0);
-      unlinkedCampaigns = unlinked.map((r) => r.name);
+      const accountIdSet = new Set(accountIds);
+      const rows = metaRes.rows.filter((r) => accountIdSet.has(r.accountId));
+      unlinkedSpend = 0; unlinkedCampaigns = [];
+      linkedCampaigns = rows.filter((r) => r.spend > 0 || r.clicks > 0)
+        .map((r) => ({ id: r.id, accountId: r.accountId, name: r.name }));
       if (rows.length === 0) {
-        // Meta respondeu sem nenhuma campanha vinculada: NÃO zerar em
-        // silêncio — mantém fallback e mostra o problema na tela.
-        throw new Error(`Meta respondeu sem as campanhas vinculadas (${linkedCampaigns.map((c) => c.name).join(", ")}). Confira o vínculo em Integrações.`);
+        throw new Error("Meta respondeu sem campanhas da conta vinculada. Confira o vínculo em Integrações.");
       }
       spend = rows.reduce((a, r) => a + r.spend, 0);
       clicks = rows.reduce((a, r) => a + r.clicks, 0);
@@ -142,7 +140,6 @@ export async function GET(request: NextRequest) {
       reach = rows.reduce((a, r) => a + ((r as {reach?:number}).reach || 0), 0);
       pageViews = rows.reduce((a, r) => a + r.pageViews, 0);
       metaPageViews = pageViews;
-      trafficIc = 0;
       source = "meta";
       // Stale: mantém os últimos números bons e mostra o erro real.
       metaError = metaRes.stale ? metaRes.error : null;
@@ -186,7 +183,7 @@ export async function GET(request: NextRequest) {
     .filter((e) => INITIATED_EVENTS.includes(e.event_type))
     .map((e) => e.transaction).filter(Boolean));
   const initiatedOrders = initiatedTx.size;
-  const ic = Math.max(initiatedOrders, salesCount, source === "meta" ? 0 : trafficIc);
+  const ic = Math.max(initiatedOrders, salesCount, trafficIc); // trafficIc = IC histórico gravado (pré-webhook), piso sempre
 
   const taxFee = fees.find((f) => f.kind === "meta_tax");
   const taxRate = taxFee?.percent != null ? Number(taxFee.percent) / 100 : META_TAX_RATE;
@@ -244,8 +241,9 @@ export async function GET(request: NextRequest) {
   // fallback quando não há Meta ao vivo, já sem os eventos de teste.
   const pixelPageViews = pxPageViewRes.count ?? 0;
   const pixelIc = pxIcRes.count ?? 0;
-  const pageViewsSource = source === "meta" ? "meta" : "pixel";
-  if (source !== "meta") pageViews = Math.max(pageViews, pixelPageViews);
+  // Visitas do funil NUNCA vêm do pixel (conta direto/teste: 39 x 18 do
+  // Gerenciador). Sem Meta, fica o gravado em traffic_reports.
+  const pageViewsSource = source === "meta" ? "meta" : "registrado";
   // ic NÃO recebe pixelIc: funil ICs = pedidos Hotmart iniciados (acima).
   // Funil diário (Relatórios) idem: por dia, maior entre tráfego e pixel.
   const pxDay = new Map<string, { pageViews: number; ic: number }>();
@@ -257,12 +255,7 @@ export async function GET(request: NextRequest) {
     if (e.event_name === "PageView") cur.pageViews += 1; else cur.ic += 1;
     pxDay.set(d, cur);
   }
-  if (source !== "meta") {
-    for (const [d, v] of pxDay) {
-      const cur = day(d);
-      cur.pageViews = Math.max(cur.pageViews, v.pageViews);
-    }
-  }
+  void pxDay; // pixel diário não entra nas visitas (só métrica separada)
   // IC diário = pedidos Hotmart iniciados no dia (transação distinta),
   // mesma definição do funil; pixel não entra.
   if (source === "meta") for (const d of days.values()) d.ic = 0;

@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient as createServerClient } from "@/lib/supabase/server";
 
 // Meta Marketing API (Graph) — leitura de insights/status e liga/desliga
 // de campanha/conjunto/anúncio. Token de usuário do sistema em
@@ -202,11 +203,16 @@ async function fetchMetaRowsLive(level: MetaLevel, period: string, accountIds: s
       const objFields = level==="campaign" ? "id,name,status,effective_status,daily_budget,lifetime_budget,spend_cap,created_time"
         : level==="adset" ? "id,name,status,effective_status,daily_budget,lifetime_budget,campaign_id,bid_amount,daily_min_spend_target,daily_spend_cap,created_time"
         : "id,name,status,effective_status,campaign_id,adset_id,created_time";
-      let objs: Record<string, unknown>[];
+      let objs: Record<string, unknown>[] = [];
       try { objs = await graphGetAll(`${act}/${edge}`, { fields: objFields, limit: "500" }); }
       catch (e) {
-        if (!isFieldError(e)) throw e;
-        objs = await graphGetAll(`${act}/${edge}`, { fields: "id,name,status,effective_status,daily_budget,lifetime_budget,created_time", limit: "500" });
+        // Status é complementar: se essa chamada limitar (#80004), os
+        // insights já lidos NÃO podem ser descartados (era isso que
+        // zerava gasto/cliques/visitas e impedia gravar o stale).
+        if (isFieldError(e)) {
+          try { objs = await graphGetAll(`${act}/${edge}`, { fields: "id,name,status,effective_status,daily_budget,lifetime_budget,created_time", limit: "500" }); }
+          catch { objs = []; }
+        }
       }
       for (const o of objs) {
         const db = num(o.daily_budget);
@@ -334,10 +340,16 @@ interface PersistedMetaCache {
 
 // Tabela pode não existir ainda (migration 0032 pendente): qualquer erro
 // aqui só desliga a persistência, nunca quebra a consulta.
+async function metaCacheClient() {
+  // Service role se existir; senão o cliente da sessão do usuário
+  // (migration 0034 libera leitura/escrita do cache p/ authenticated).
+  // Sem esse fallback, instância nova nunca lia o stale e zerava.
+  return createAdminClient() ?? await createServerClient();
+}
+
 async function readPersistedMetaCache(key: string): Promise<PersistedMetaCache | null> {
   try {
-    const admin = createAdminClient();
-    if (!admin) return null;
+    const admin = await metaCacheClient();
     const { data, error } = await admin.from("tracking_meta_cache")
       .select("rows,fetched_at,cooldown_until,cooldown_strikes,last_error")
       .eq("cache_key", key).maybeSingle();
@@ -354,8 +366,7 @@ async function readPersistedMetaCache(key: string): Promise<PersistedMetaCache |
 
 async function writePersistedMetaCache(key: string, patch: Record<string, unknown>): Promise<void> {
   try {
-    const admin = createAdminClient();
-    if (!admin) return;
+    const admin = await metaCacheClient();
     await admin.from("tracking_meta_cache")
       .upsert({ cache_key: key, ...patch, updated_at: new Date().toISOString() }, { onConflict: "cache_key" });
   } catch { /* persistência é rede de segurança, não pode quebrar a rota */ }
