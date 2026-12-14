@@ -25,7 +25,57 @@ export interface PulledOfferData {
 }
 
 const UA =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+const BROWSER_HEADERS: Record<string, string> = {
+  "User-Agent": UA,
+  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+  "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
+  "Cache-Control": "no-cache",
+  Pragma: "no-cache",
+  "Sec-Ch-Ua": '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+  "Sec-Ch-Ua-Mobile": "?0",
+  "Sec-Ch-Ua-Platform": '"Windows"',
+  "Sec-Fetch-Dest": "document",
+  "Sec-Fetch-Mode": "navigate",
+  "Sec-Fetch-Site": "none",
+  "Sec-Fetch-User": "?1",
+  "Upgrade-Insecure-Requests": "1",
+};
+
+// Cache curto em memória: evita martelar a Meta em retries seguidos
+// (403 piora com repetição) e reaproveita leitura boa por 1h.
+const cache = new Map<string, { at: number; data: PulledOfferData }>();
+
+export function parseLibraryPageId(link: string): string | null {
+  try {
+    const u = new URL(link);
+    for (const key of ["view_all_page_id", "page_id", "id", "advertiser_id"]) {
+      const v = u.searchParams.get(key);
+      if (v && /^\d{5,}$/.test(v)) return v;
+    }
+    const m = link.match(/(?:view_all_page_id|page_id)[=%3D](\d{5,})/i);
+    return m?.[1] ?? null;
+  } catch {
+    const m = link.match(/(?:view_all_page_id|page_id)[=%3D](\d{5,})/i);
+    return m?.[1] ?? null;
+  }
+}
+
+function libraryUrlVariants(link: string): string[] {
+  const urls = [link];
+  const pageId = parseLibraryPageId(link);
+  let country = "BR";
+  try { country = new URL(link).searchParams.get("country") || "BR"; } catch { /* mantém BR */ }
+  if (pageId) {
+    urls.push(
+      `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=${country}&view_all_page_id=${pageId}&search_type=page&media_type=all`,
+      `https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=ALL&view_all_page_id=${pageId}&search_type=page&media_type=all`,
+      `https://www.facebook.com/profile.php?id=${pageId}`,
+    );
+  }
+  return [...new Set(urls)];
+}
 
 async function fetchText(url: string, timeoutMs: number): Promise<string> {
   const ctrl = new AbortController();
@@ -33,7 +83,7 @@ async function fetchText(url: string, timeoutMs: number): Promise<string> {
   try {
     const res = await fetch(url, {
       signal: ctrl.signal,
-      headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8" },
+      headers: BROWSER_HEADERS,
       cache: "no-store",
       redirect: "follow",
     });
@@ -131,16 +181,37 @@ function findPrice(html: string): string | null {
 
 /** Lê a Biblioteca a partir só do link e devolve o que conseguiu achar (sem inventar nada). */
 export async function pullOfferDataFromLibrary(link: string): Promise<PulledOfferData> {
-  let html: string;
-  try {
-    html = await fetchText(link, 12000);
-  } catch (e) {
-    return { error: e instanceof Error ? e.message : "Não foi possível ler a Biblioteca de Anúncios." };
+  const cached = cache.get(link);
+  if (cached) {
+    const ttl = cached.data.error ? 5 * 60_000 : 60 * 60_000;
+    if (Date.now() - cached.at < ttl) return cached.data;
+  }
+  const finish = (data: PulledOfferData) => { cache.set(link, { at: Date.now(), data }); return data; };
+
+  let html = "";
+  let lastError = "";
+  for (const url of libraryUrlVariants(link)) {
+    try {
+      const body = await fetchText(url, 12000);
+      // Página de login/checkpoint da Meta não traz dados da oferta.
+      if (/login|checkpoint/i.test(body.slice(0, 4000)) && !/page_name|total_ads|resultados|results/i.test(body)) {
+        lastError = "A Meta pediu login para ler a Biblioteca (leitura automática bloqueada).";
+        continue;
+      }
+      html = body;
+      break;
+    } catch (e) {
+      lastError = e instanceof Error ? e.message : "Não foi possível ler a Biblioteca de Anúncios.";
+    }
+  }
+  if (!html) {
+    return finish({ error: `${lastError} Tente de novo em alguns minutos ou preencha manualmente — nenhum dado foi inventado.` });
   }
 
   const name =
     cleanName(firstMatch(html, [
       /"page_name"\s*:\s*"([^"]+)"/,
+      /"name"\s*:\s*"([^"]{2,80})"\s*,\s*"page_id"/,
       /"advertiser_name"\s*:\s*"([^"]+)"/,
       /<meta property="og:title" content="([^"]+)"/,
       /<title>([^<]+)<\/title>/,
@@ -152,6 +223,8 @@ export async function pullOfferDataFromLibrary(link: string): Promise<PulledOffe
     /"active_ads"\s*:\s*(\d+)/,
     /(\d[\d,.]*)\s+results?/i,
     /(\d[\d,.]*)\s+resultados?/i,
+    /"count"\s*:\s*(\d+)/,
+    /~\s*(\d[\d,.]*)\s+(?:anúncios|ads)/i,
   ]);
   const adCount = adCountRaw ? parseInt(adCountRaw.replace(/[.,]/g, ""), 10) : undefined;
   const adsStartedOn = parseStartedDate(html) ?? undefined;
@@ -169,10 +242,10 @@ export async function pullOfferDataFromLibrary(link: string): Promise<PulledOffe
 
   const found = [name, price, salesLink, adCount, adsStartedOn].some((v) => v !== undefined);
   if (!found) {
-    return {
+    return finish({
       error:
         "A Biblioteca não devolveu os dados da oferta (a Meta bloqueia a leitura automática). Copie o nome, o preço, a página de vendas, a quantidade de anúncios e a data de início manualmente.",
-    };
+    });
   }
-  return { name, price, salesLink, adCount, adsStartedOn };
+  return finish({ name, price, salesLink, adCount, adsStartedOn });
 }
