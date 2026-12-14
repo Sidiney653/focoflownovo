@@ -46,3 +46,34 @@ export const KIND_LABEL: Record<ProductKind, string> = {
   upsell_downsell: "Upsell/Downsell",
   outro: "Outro produto",
 };
+
+// Vínculo dashboard -> campanhas Meta (espelho da migration 0029; usado
+// como fallback enquanto a tabela tracking_dashboard_campaigns não existe).
+export const DASHBOARD_META_LINKS = {
+  fatias: {
+    dashboard: "FATIAS DE BOLO 01",
+    accounts: [{ id: "1666047994959738", name: "CA 02 - BOLO FATIAS" }],
+    campaigns: [
+      { id: "120252802939100786", accountId: "1666047994959738", name: "Campanha  01 Fatias de bolo" },
+      { id: "120253005783700786", accountId: "1666047994959738", name: "Campanha 09 Fatias de bolo - 13/12" },
+      { id: "120253005783680786", accountId: "1666047994959738", name: "Campanha 10 Fatias de bolo - 13/12" },
+      { id: "120253005783770786", accountId: "1666047994959738", name: "Campanha 11 Fatias de bolo - 13/12" },
+    ],
+  },
+  principal: {
+    dashboard: "Principal",
+    accounts: [
+      { id: "1666047994959738", name: "CA 02 - BOLO FATIAS" },
+      { id: "1933373371372136", name: "CA 03 - KIDS ATIVIDADES - BR" },
+    ],
+    campaigns: [
+      { id: "120252802939100786", accountId: "1666047994959738", name: "Campanha  01 Fatias de bolo" },
+      { id: "120253005783700786", accountId: "1666047994959738", name: "Campanha 09 Fatias de bolo - 13/12" },
+      { id: "120253005783680786", accountId: "1666047994959738", name: "Campanha 10 Fatias de bolo - 13/12" },
+      { id: "120253005783770786", accountId: "1666047994959738", name: "Campanha 11 Fatias de bolo - 13/12" },
+      { id: "52847001105054", accountId: "1933373371372136", name: "Campanha Capsula cha 01 - 10/12" },
+      { id: "52847003486454", accountId: "1933373371372136", name: "Campanha Capsula cha 02 - 10/12" },
+      { id: "52847003751054", accountId: "1933373371372136", name: "Campanha Capsula cha 03 - 10/12" },
+    ],
+  },
+} as const;
