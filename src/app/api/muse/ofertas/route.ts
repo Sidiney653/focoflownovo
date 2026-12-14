@@ -1,6 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { pullOfferDataFromLibrary } from "@/lib/offers/auto-pull";
 import { facebookProfileFromLibraryLink } from "@/services/offers.service";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -91,25 +90,66 @@ async function recordObservation(admin: Admin, offerId: string, adCount: number,
   await admin.from("offers").update({ ad_count: adCount }).eq("id", offerId);
 }
 
+// Cache curto em memória (por instância): garimpo/ponte chamam a cada
+// poucos minutos; 30s evita bater no Supabase em rajada sem atrasar
+// oferta aprovada de forma perceptível. Só após autenticar.
+let getCache: { at: number; workspaceId: string; payload: unknown } | null = null;
+const GET_CACHE_MS = 30_000;
+const QUERY_TIMEOUT_MS = 8_000;
+
 export async function GET(request: NextRequest) {
   const admin = createAdminClient();
   if (!admin) return NextResponse.json({ ok: false, error: "Falta SUPABASE_SERVICE_ROLE_KEY na Vercel." }, { status: 503 });
-  if (!(await authorized(request, admin))) {
+  // Auth e workspace em paralelo (antes eram sequenciais).
+  const [authOk, workspaceId] = await Promise.all([
+    authorized(request, admin),
+    resolveWorkspace(admin, {}),
+  ]);
+  if (!authOk) {
     return NextResponse.json({ ok: false, error: "Não autorizado (segredo ausente ou migração 0025 não rodada)." }, { status: 401 });
   }
-  const workspaceId = await resolveWorkspace(admin, {});
-  const [{ data: offers }, { data: excluded }] = await Promise.all([
-    admin.from("offers").select("id, name, link, sales_link, price, ad_count, ads_started_on, origin, approved, facebook_profile_url, created_at, updated_at")
-      .eq("workspace_id", workspaceId),
-    admin.from("excluded_offers").select("link, name, excluded_at").eq("workspace_id", workspaceId),
-  ]);
-  const all = offers ?? [];
-  return NextResponse.json({
-    ok: true,
-    ofertasDoClaude: all.filter((o) => o.origin === "muse" && !o.approved),
-    ofertasAprovadas: all.filter((o) => o.approved),
-    excluidas: excluded ?? [],
-  });
+  if (getCache && getCache.workspaceId === workspaceId && Date.now() - getCache.at < GET_CACHE_MS) {
+    return NextResponse.json(getCache.payload as Record<string, unknown>);
+  }
+  try {
+    const [{ data: offers, error: offersError }, { data: excluded, error: excludedError }] = await Promise.all([
+      admin.from("offers").select("id, name, link, sales_link, price, ad_count, ads_started_on, origin, approved, facebook_profile_url, created_at, updated_at")
+        .eq("workspace_id", workspaceId)
+        .order("updated_at", { ascending: false })
+        .limit(500)
+        .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS)),
+      admin.from("excluded_offers").select("link, name, excluded_at")
+        .eq("workspace_id", workspaceId)
+        .order("excluded_at", { ascending: false })
+        .limit(500)
+        .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS)),
+    ]);
+    if (offersError || excludedError) {
+      // Serve cache vencido se existir; senão erro rápido em JSON
+      // (antes pendurava até o 504 da Vercel).
+      if (getCache && getCache.workspaceId === workspaceId) {
+        return NextResponse.json(getCache.payload as Record<string, unknown>);
+      }
+      return NextResponse.json(
+        { ok: false, error: `Supabase lento/erro: ${(offersError ?? excludedError)?.message ?? "desconhecido"}` },
+        { status: 503 },
+      );
+    }
+    const all = offers ?? [];
+    const payload = {
+      ok: true,
+      ofertasDoClaude: all.filter((o) => o.origin === "muse" && !o.approved),
+      ofertasAprovadas: all.filter((o) => o.approved),
+      excluidas: excluded ?? [],
+    };
+    getCache = { at: Date.now(), workspaceId, payload };
+    return NextResponse.json(payload);
+  } catch {
+    if (getCache && getCache.workspaceId === workspaceId) {
+      return NextResponse.json(getCache.payload as Record<string, unknown>);
+    }
+    return NextResponse.json({ ok: false, error: "Tempo esgotado consultando o Supabase. Tente de novo." }, { status: 503 });
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -127,6 +167,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  getCache = null; // POST muda ofertas: próximo GET lê fresco
   let body: Record<string, unknown>;
   try {
     body = (await request.json()) as Record<string, unknown>;
@@ -219,6 +260,8 @@ export async function POST(request: NextRequest) {
 
     // Completa o que faltar puxando da Biblioteca/página de vendas.
     if (!hasData || !base.sales_link || anuncios === undefined) {
+      // Import preguiçoso: não pesa o cold start do GET (dedupe/ponte).
+      const { pullOfferDataFromLibrary } = await import("@/lib/offers/auto-pull");
       const pulled = await pullOfferDataFromLibrary(link);
       const now = new Date().toISOString();
       if (pulled.error && !hasData) {
