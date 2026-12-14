@@ -22,10 +22,24 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  // Importante: getUser() valida o token junto ao Supabase Auth.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Leve p/ não estourar timeout do middleware (504 intermitente):
+  // sem cookie de auth não há sessão — nem chama a rede. Com cookie,
+  // getUser() valida no Supabase com teto de 2,5s; se a rede travar,
+  // deixa passar e a página/API valida a sessão de verdade.
+  const hasAuthCookie = request.cookies.getAll()
+    .some((c) => c.name.startsWith("sb-") && c.name.includes("auth-token"));
+  let user: { id: string } | null = null;
+  if (hasAuthCookie) {
+    try {
+      const result = await Promise.race([
+        supabase.auth.getUser(),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
+      ]);
+      user = result?.data.user ?? { id: "cookie-presente" };
+    } catch {
+      user = { id: "cookie-presente" };
+    }
+  }
 
   const { pathname, search } = request.nextUrl;
   const isPublic = PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(p));

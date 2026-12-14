@@ -282,6 +282,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
   const [liveIds, setLiveIds] = useState<Set<string>>(new Set());
   const [liveStatus, setLiveStatus] = useState<"conectando" | "ao vivo" | "polling">("conectando");
   const seenEventIds = useRef<Set<string> | null>(null);
+  const dataRequestSeq = useRef(0);
   const [copied, setCopied] = useState<string | null>(null);
 
   // Meta
@@ -321,12 +322,18 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
   const profitOf = useCallback((r: { revenue: number; spend: number }) => r.revenue - r.spend * (1 + taxRate), [taxRate]);
 
   const loadData = useCallback(async (silent = false) => {
+    const seq = ++dataRequestSeq.current;
     if (!silent) setLoading(true);
     try {
       const qs = new URLSearchParams({ period, dashboard });
       if (period === "personalizado" && customFrom && customTo) { qs.set("from", customFrom); qs.set("to", customTo); }
       const res = await fetch(`/api/traqueamento/data?${qs}`, { cache: "no-store" });
       const json = await res.json();
+      // Corrida: poll/resposta antiga de outro dashboard/período não
+      // pode sobrescrever a tela (Principal mostrando números FATIAS).
+      if (seq !== dataRequestSeq.current) return;
+      if (json.dashboard && json.dashboard !== dashboard) return;
+      if (json.period && json.period !== period) return;
       if (!res.ok || !json.ok) throw new Error(json.error ?? "Erro ao carregar");
       // Tempo real: detecta eventos novos (pixel + Hotmart), destaca e avisa.
       const incoming: { id: string; label: string }[] = [
@@ -348,8 +355,8 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
       }
       setData(json); setTokenConfigured(Boolean(json.tokenConfigured));
     } catch (e) {
-      if (!silent) toast.error(e instanceof Error ? e.message : "Erro ao carregar o traqueamento");
-    } finally { if (!silent) setLoading(false); }
+      if (seq === dataRequestSeq.current && !silent) toast.error(e instanceof Error ? e.message : "Erro ao carregar o traqueamento");
+    } finally { if (seq === dataRequestSeq.current && !silent) setLoading(false); }
   }, [period, dashboard, customFrom, customTo]);
 
   const loadMeta = useCallback(async () => {

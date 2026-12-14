@@ -107,6 +107,7 @@ export async function GET(request: NextRequest) {
   let pageViews = traffic.reduce((a, t) => a + (Number(t.page_views) || 0), 0);
   const trafficIc = traffic.reduce((a, t) => a + (Number(t.ic) || 0), 0);
   let metaPageViews: number | null = null;
+  let metaIc = 0; // InitiateCheckout do pixel no checkout, atribuído pelo Meta
   let source: "meta" | "fallback" = "fallback";
   let metaStale = false; let metaFetchedAt: string | null = null;
   let unlinkedSpend = 0; let unlinkedCampaigns: string[] = [];
@@ -143,6 +144,7 @@ export async function GET(request: NextRequest) {
       impressions = rows.reduce((a, r) => a + (r.impressions || 0), 0);
       reach = rows.reduce((a, r) => a + ((r as {reach?:number}).reach || 0), 0);
       pageViews = rows.reduce((a, r) => a + r.pageViews, 0);
+      metaIc = rows.reduce((a, r) => a + (r.ic || 0), 0);
       metaPageViews = pageViews;
       source = "meta";
       // Stale: mantém os últimos números bons e mostra o erro real.
@@ -150,24 +152,47 @@ export async function GET(request: NextRequest) {
     } catch (e) { metaError = e instanceof Error ? e.message : "Erro no Meta"; }
   }
 
-  const revenueUsd = sales.reduce((a, s) => a + (Number(s.revenue_usd) || 0), 0);
-  const salesCount = sales.reduce((a, s) => a + (Number(s.sales_count) || 0), 0);
+  const aggRevenueUsd = sales.reduce((a, s) => a + (Number(s.revenue_usd) || 0), 0);
+  const aggSalesCount = sales.reduce((a, s) => a + (Number(s.sales_count) || 0), 0);
+  // Transações aprovadas distintas dos eventos (webhook + CSV importado).
+  // COMPLETE e APPROVED da mesma transação contam 1x (vale o maior valor).
+  type ApprovedTx = { product: string | null; valueUsd: number; revenueBrl: number | null; date: string };
+  const approvedTx = new Map<string, ApprovedTx>();
+  for (const e of events) {
+    if (!APPROVED_EVENTS.includes(e.event_type) || !e.transaction) continue;
+    const valueUsd = e.currency === "BRL" ? (Number(e.value) || 0) / COTACAO_USD_BRL : Number(e.value) || 0;
+    const revenueBrl = e.revenue_brl != null ? Number(e.revenue_brl) || 0
+      : e.currency === "BRL" ? Number(e.value) || 0 : null;
+    const cur = approvedTx.get(e.transaction);
+    if (!cur || valueUsd > cur.valueUsd) {
+      approvedTx.set(e.transaction, {
+        product: e.product_name, valueUsd,
+        revenueBrl: revenueBrl ?? cur?.revenueBrl ?? null,
+        date: new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(e.event_at ?? e.created_at)),
+      });
+    } else if (cur.revenueBrl == null && revenueBrl != null) cur.revenueBrl = revenueBrl;
+  }
+  const eventsCoverSales = approvedTx.size >= aggSalesCount && approvedTx.size > 0;
+  const revenueUsd = eventsCoverSales
+    ? [...approvedTx.values()].reduce((a, v) => a + v.valueUsd, 0) : aggRevenueUsd;
+  const salesCount = eventsCoverSales ? approvedTx.size : aggSalesCount;
   // Líquido em R$ igual Utmify: BRL REAL por venda (cotação do dia),
   // nunca câmbio fixo quando há dado real. Prioridade: eventos
   // aprovados importados/webhook cobrindo as vendas do período >
   // agregado diário com revenue_brl > estimativa rotulada.
   const approvedTxBrl = new Map<string, number>();
-  for (const e of events) {
-    if (e.event_type !== "PURCHASE_APPROVED" || !e.transaction || e.revenue_brl == null) continue;
-    approvedTxBrl.set(e.transaction, Math.max(approvedTxBrl.get(e.transaction) ?? 0, Number(e.revenue_brl) || 0));
-  }
+  for (const [tx, v] of approvedTx) if (v.revenueBrl != null) approvedTxBrl.set(tx, v.revenueBrl);
   const salesBrlRows = sales.filter((s) => (s as { revenue_brl?: number | null }).revenue_brl != null);
   const salesBrlReal = salesBrlRows.reduce((a, s) => a + (Number((s as { revenue_brl?: number }).revenue_brl) || 0), 0);
   const salesBrlUsdCovered = salesBrlRows.reduce((a, s) => a + (Number(s.revenue_usd) || 0), 0);
   let revenueBrl: number; let revenueBrlSource: string;
-  if (salesCount > 0 && approvedTxBrl.size >= salesCount) {
-    revenueBrl = [...approvedTxBrl.values()].reduce((a, v) => a + v, 0);
-    revenueBrlSource = "brl_real_por_venda";
+  if (eventsCoverSales && approvedTxBrl.size > 0) {
+    // BRL real por venda; venda sem BRL real entra pela cotação fixa,
+    // rotulada parcial — nunca inventa câmbio da Utmify.
+    const missingUsd = [...approvedTx.values()]
+      .filter((v) => v.revenueBrl == null).reduce((a, v) => a + v.valueUsd, 0);
+    revenueBrl = [...approvedTxBrl.values()].reduce((a, v) => a + v, 0) + missingUsd * COTACAO_USD_BRL;
+    revenueBrlSource = missingUsd > 0 ? "brl_real_parcial" : "brl_real_por_venda";
   } else if (salesBrlRows.length > 0) {
     revenueBrl = salesBrlReal + Math.max(0, revenueUsd - salesBrlUsdCovered) * COTACAO_USD_BRL;
     revenueBrlSource = salesBrlRows.length === sales.length ? "brl_real_por_venda" : "brl_real_parcial";
@@ -177,12 +202,15 @@ export async function GET(request: NextRequest) {
   }
 
   const byProduct = new Map<string, { product: string; kind: string; sales: number; revenueUsd: number }>();
-  for (const s of sales) {
+  const productRows = eventsCoverSales
+    ? [...approvedTx.values()].map((v) => ({ product: v.product ?? "Sem produto", sales: 1, revenueUsd: v.valueUsd }))
+    : sales.map((s) => ({ product: s.product, sales: Number(s.sales_count) || 0, revenueUsd: Number(s.revenue_usd) || 0 }));
+  for (const s of productRows) {
     const { kind, presetName } = classifyProduct(s.product);
     const name = presetName ?? s.product;
     const cur = byProduct.get(name) ?? { product: name, kind, sales: 0, revenueUsd: 0 };
-    cur.sales += Number(s.sales_count) || 0;
-    cur.revenueUsd += Number(s.revenue_usd) || 0;
+    cur.sales += s.sales;
+    cur.revenueUsd += s.revenueUsd;
     byProduct.set(name, cur);
   }
   // Produtos do preset sem venda no período aparecem zerados (fatias).
@@ -209,7 +237,9 @@ export async function GET(request: NextRequest) {
     .filter((e) => INITIATED_EVENTS.includes(e.event_type))
     .map((e) => e.transaction).filter(Boolean));
   const initiatedOrders = initiatedTx.size;
-  const ic = Math.max(initiatedOrders, salesCount, trafficIc); // trafficIc = IC histórico gravado (pré-webhook), piso sempre
+  const ic = Math.max(initiatedOrders, salesCount, trafficIc, metaIc);
+  const icSource = ic === metaIc && metaIc > 0 ? "meta_pixel_checkout"
+    : ic === trafficIc && trafficIc > 0 ? "registrado_utmify" : "hotmart";
 
   const taxFee = fees.find((f) => f.kind === "meta_tax");
   const taxRate = taxFee?.percent != null ? Number(taxFee.percent) / 100 : META_TAX_RATE;
@@ -230,7 +260,11 @@ export async function GET(request: NextRequest) {
     const cur = days.get(d) ?? { date: d, revenueUsd: 0, sales: 0, spend: 0, clicks: 0, pageViews: 0, ic: 0 };
     days.set(d, cur); return cur;
   };
-  for (const s of sales) { const d = day(s.sale_date); d.revenueUsd += Number(s.revenue_usd) || 0; d.sales += Number(s.sales_count) || 0; }
+  if (eventsCoverSales) {
+    for (const v of approvedTx.values()) { const d = day(v.date); d.revenueUsd += v.valueUsd; d.sales += 1; }
+  } else {
+    for (const s of sales) { const d = day(s.sale_date); d.revenueUsd += Number(s.revenue_usd) || 0; d.sales += Number(s.sales_count) || 0; }
+  }
   for (const t of traffic) {
     const d = day(t.report_date);
     d.spend += Number(t.spend) || 0; d.clicks += Number(t.clicks) || 0;
@@ -259,14 +293,18 @@ export async function GET(request: NextRequest) {
     pxBase("id", { count: "exact", head: true }).eq("event_name", "InitiateCheckout"),
     pxBase("id", { count: "exact", head: true }).eq("event_name", "ViewContent"),
     pxBase("id", { count: "exact", head: true }).eq("event_name", "Lead"),
-    pxBase("event_name,created_at,url").in("event_name", ["PageView", "InitiateCheckout"]).limit(10000),
+    pxBase("event_name,event_id,created_at,url").in("event_name", ["PageView", "InitiateCheckout"]).limit(10000),
   ]);
   // Vis. Página do funil/cards = landing page views do Meta quando o Meta
   // ao vivo responde (mesma fonte da Utmify). Pixel próprio conta também
   // visita direta/recarregamento/teste e inflava (29 x 5) — ele só é
   // fallback quando não há Meta ao vivo, já sem os eventos de teste.
   const pixelPageViews = pxPageViewRes.count ?? 0;
-  const pixelIc = pxIcRes.count ?? 0;
+  const pixelIcRaw = pxIcRes.count ?? 0;
+  const pixelIcIds = new Set(((pxDailyRes.data ?? []) as unknown as { event_name: string; event_id?: string | null; url?: string }[])
+    .filter((e) => e.event_name === "InitiateCheckout" && !isTestPixelUrl(e.url))
+    .map((e) => e.event_id).filter(Boolean));
+  const pixelIc = pixelIcIds.size > 0 ? pixelIcIds.size : pixelIcRaw;
   // Visitas do funil NUNCA vêm do pixel (conta direto/teste: 39 x 18 do
   // Gerenciador). Sem Meta, fica o gravado em traffic_reports.
   const pageViewsSource = source === "meta" ? "meta" : "registrado";
@@ -355,7 +393,7 @@ export async function GET(request: NextRequest) {
       viewContent: pxViewContentRes.count ?? 0, leads: pxLeadRes.count ?? 0,
       grossUsd, refundedUsd, chargebackUsd,
       pixelPageViews, pixelIc, metaPageViews, pageViewsSource,
-      icSource: "hotmart", initiatedOrders, revenueBrlSource,
+      icSource, initiatedOrders, metaIc, trafficIc, revenueBrlSource, salesSource: eventsCoverSales ? "eventos_hotmart" : "agregado",
       pending, refunded, chargebacks, cancelled, approvedEvents,
       extraFees, productCosts, expenses: expensesTotal, profit,
       roas: spend > 0 ? revenueBrl / spend : 0,

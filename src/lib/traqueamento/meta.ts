@@ -266,7 +266,11 @@ async function fetchMetaRowsLive(level: MetaLevel, period: string, accountIds: s
         clicks: num(d.inline_link_clicks),
         ctr: num(d.inline_link_click_ctr),
         pageViews: actionValue(d.actions, ["landing_page_view"]),
-        ic: 0, sales: 0, pending: 0, revenue: 0, budget: st?.budget ?? null, refunded: 0, chargebacks: 0, // Hotmart entra no merge
+        // IC = InitiateCheckout do pixel (disparado na abertura do
+        // checkout Hotmart), atribuído pelo Meta à campanha — mesma
+        // origem do IC da Utmify. Alias: vale o maior, nunca soma.
+        ic: actionValue(d.actions, ["initiate_checkout", "offsite_conversion.fb_pixel_initiate_checkout", "omni_initiated_checkout"]),
+        sales: 0, pending: 0, revenue: 0, budget: st?.budget ?? null, refunded: 0, chargebacks: 0, // vendas Hotmart entram no merge
       });
     }
     if (level !== "account") {
