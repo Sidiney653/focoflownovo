@@ -3,8 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { publicEnv } from "@/lib/env";
 
 const AUTH_PAGES = ["/login", "/register", "/forgot-password"];
-const PUBLIC_PREFIXES = ["/auth/", "/api/radar/cron", "/api/muse/", "/api/hotmart/",
-  "/api/webhooks/", "/api/vendas", "/api/pixel/event", ...AUTH_PAGES];
+const PUBLIC_PREFIXES = ["/auth/", "/api/radar/cron", "/api/muse/", ...AUTH_PAGES];
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
