@@ -100,13 +100,25 @@ const num = (v: unknown) => {
   return typeof n === "number" && Number.isFinite(n) ? n : 0;
 };
 
-function actionValue(actions: unknown, types: string[]): number {
+// O Meta pode devolver o MESMO action_type repetido na mesma linha
+// (janelas de atribuição) e tipos alias do mesmo evento (ex. purchase /
+// offsite_conversion.fb_pixel_purchase / omni_purchase, lead /
+// onsite_conversion.lead_grouped). Somar duplicava: visitas hoje 10 x 5
+// da Utmify com cliques 5. Por linha (campanha/conjunto/anúncio/conta),
+// vale o MAIOR valor entre as entradas do tipo/alias, nunca a soma.
+// Afeta tudo que passa por aqui: pageViews (landing_page_view),
+// videoViews/thruplay/p50/p75/p100, leads, conversations e fbSales.
+// Cliques/gasto/impressões/alcance/CTR são campos escalares do insights,
+// não actions, e não duplicavam (batiam com a Utmify).
+export function actionValue(actions: unknown, types: string[]): number {
   if (!Array.isArray(actions)) return 0;
-  let total = 0;
+  let best = 0;
   for (const a of actions as Record<string, unknown>[]) {
-    if (typeof a.action_type === "string" && types.includes(a.action_type)) total += num(a.value);
+    if (typeof a.action_type === "string" && types.includes(a.action_type)) {
+      best = Math.max(best, num(a.value));
+    }
   }
-  return total;
+  return best;
 }
 
 const PRESETS: Record<string, string> = {
