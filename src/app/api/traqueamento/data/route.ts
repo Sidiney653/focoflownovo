@@ -34,6 +34,20 @@ function range(period: string) {
   return { from: today, to: today };
 }
 
+// Eventos de teste (nossas aberturas de conferência) nunca entram nas
+// contagens: utm_source=teste/teste2/tempo-real na URL do evento pixel.
+const TEST_UTM_SOURCES = new Set(["teste", "teste2", "tempo-real"]);
+function isTestPixelUrl(url: string | null | undefined) {
+  if (!url) return false;
+  try {
+    const src = new URL(url).searchParams.get("utm_source")?.trim().toLowerCase();
+    return src ? TEST_UTM_SOURCES.has(src) : false;
+  } catch {
+    const m = url.match(/[?&]utm_source=([^&#]+)/i);
+    return m ? TEST_UTM_SOURCES.has(decodeURIComponent(m[1]).trim().toLowerCase()) : false;
+  }
+}
+
 export async function GET(request: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -83,6 +97,7 @@ export async function GET(request: NextRequest) {
   let impressions = 0; let reach = 0;
   let pageViews = traffic.reduce((a, t) => a + (Number(t.page_views) || 0), 0);
   let trafficIc = traffic.reduce((a, t) => a + (Number(t.ic) || 0), 0);
+  let metaPageViews: number | null = null;
   let source: "meta" | "fallback" = "fallback";
   let metaError: string | null = metaToken() ? null : "META_ACCESS_TOKEN não configurado na Vercel";
   // Vínculo dashboard->campanhas: tabela 0029 se existir, senão preset.
@@ -108,6 +123,7 @@ export async function GET(request: NextRequest) {
       impressions = rows.reduce((a, r) => a + (r.impressions || 0), 0);
       reach = rows.reduce((a, r) => a + ((r as {reach?:number}).reach || 0), 0);
       pageViews = rows.reduce((a, r) => a + r.pageViews, 0);
+      metaPageViews = pageViews;
       trafficIc = 0;
       source = "meta"; metaError = null;
     } catch (e) { metaError = e instanceof Error ? e.message : "Erro no Meta"; }
@@ -139,8 +155,18 @@ export async function GET(request: NextRequest) {
   const chargebacks = evCount(["PURCHASE_CHARGEBACK"]);
   const cancelled = evCount(["PURCHASE_CANCELED", "PURCHASE_CANCELLED"]);
   const approvedEvents = evCount(["PURCHASE_APPROVED"]);
-  const icEvents = pending;
-  let ic = Math.max(trafficIc, icEvents);
+  // IC do funil (padrão Utmify): pedidos Hotmart iniciados = transações
+  // distintas que chegaram ao checkout (pendentes + aprovadas + recusadas/
+  // canceladas/reembolsadas). Clique no botão (pixel) NÃO é IC do funil —
+  // fica só na métrica separada pixelIc. Sem eventos no período, IC nunca
+  // fica abaixo das vendas aprovadas do agregado.
+  const INITIATED_EVENTS = [...IC_EVENTS, ...APPROVED_EVENTS,
+    "PURCHASE_CANCELED", "PURCHASE_CANCELLED", "PURCHASE_REFUNDED", "PURCHASE_CHARGEBACK"];
+  const initiatedTx = new Set(events
+    .filter((e) => INITIATED_EVENTS.includes(e.event_type))
+    .map((e) => e.transaction).filter(Boolean));
+  const initiatedOrders = initiatedTx.size;
+  let ic = Math.max(initiatedOrders, salesCount, source === "meta" ? 0 : trafficIc);
 
   const taxFee = fees.find((f) => f.kind === "meta_tax");
   const taxRate = taxFee?.percent != null ? Number(taxFee.percent) / 100 : META_TAX_RATE;
@@ -172,10 +198,17 @@ export async function GET(request: NextRequest) {
   // o evento caiu no FocoFlow, só não foi reenviado ao Meta).
   // Dashboard fatias = só PIXEL FATIAS; principal = fatias + cápsulas.
   const pixelIds = dashboard === "fatias" ? ["1719147119065154"] : ["1719147119065154", "962658423276065"];
-  const pxBase = (cols: string, opts?: { count: "exact"; head: true }) =>
-    supabase.from("tracking_pixel_events").select(cols, opts)
+  const pxBase = (cols: string, opts?: { count: "exact"; head: true }) => {
+    let query = supabase.from("tracking_pixel_events").select(cols, opts)
       .eq("workspace_id", workspaceId).in("pixel_id", pixelIds)
       .gte("created_at", `${from}T00:00:00-03:00`).lte("created_at", `${to}T23:59:59-03:00`);
+    // Fora das contagens: eventos de teste (utm_source teste/teste2/tempo-real).
+    for (const src of TEST_UTM_SOURCES) {
+      query = query.not("url", "ilike", `%utm_source=${src}&%`)
+        .not("url", "ilike", `%utm_source=${src}`);
+    }
+    return query;
+  };
   const [{ data: pixelEvents }, pxPageViewRes, pxIcRes, pxViewContentRes, pxLeadRes, pxDailyRes] = await Promise.all([
     pxBase("id,pixel_id,event_name,event_id,status,detail,url,value,currency,created_at")
       .order("created_at", { ascending: false }).limit(300),
@@ -183,27 +216,44 @@ export async function GET(request: NextRequest) {
     pxBase("id", { count: "exact", head: true }).eq("event_name", "InitiateCheckout"),
     pxBase("id", { count: "exact", head: true }).eq("event_name", "ViewContent"),
     pxBase("id", { count: "exact", head: true }).eq("event_name", "Lead"),
-    pxBase("event_name,created_at").in("event_name", ["PageView", "InitiateCheckout"]).limit(10000),
+    pxBase("event_name,created_at,url").in("event_name", ["PageView", "InitiateCheckout"]).limit(10000),
   ]);
-  // Sem duplicar: visita/IC do Resumo = MAIOR entre Meta (landing page
-  // views / tráfego gravado) e pixel próprio — são a mesma visita vista
-  // por duas fontes; somar inflaria. Pixel entra quando Meta está 0/menor.
-  pageViews = Math.max(pageViews, pxPageViewRes.count ?? 0);
-  ic = Math.max(ic, pxIcRes.count ?? 0);
+  // Vis. Página do funil/cards = landing page views do Meta quando o Meta
+  // ao vivo responde (mesma fonte da Utmify). Pixel próprio conta também
+  // visita direta/recarregamento/teste e inflava (29 x 5) — ele só é
+  // fallback quando não há Meta ao vivo, já sem os eventos de teste.
+  const pixelPageViews = pxPageViewRes.count ?? 0;
+  const pixelIc = pxIcRes.count ?? 0;
+  const pageViewsSource = source === "meta" ? "meta" : "pixel";
+  if (source !== "meta") pageViews = Math.max(pageViews, pixelPageViews);
+  // ic NÃO recebe pixelIc: funil ICs = pedidos Hotmart iniciados (acima).
   // Funil diário (Relatórios) idem: por dia, maior entre tráfego e pixel.
   const pxDay = new Map<string, { pageViews: number; ic: number }>();
   const fmtDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" });
-  for (const e of (pxDailyRes.data ?? []) as unknown as { event_name: string; created_at: string }[]) {
+  for (const e of (pxDailyRes.data ?? []) as unknown as { event_name: string; created_at: string; url?: string }[]) {
+    if (isTestPixelUrl(e.url)) continue;
     const d = fmtDay.format(new Date(e.created_at));
     const cur = pxDay.get(d) ?? { pageViews: 0, ic: 0 };
     if (e.event_name === "PageView") cur.pageViews += 1; else cur.ic += 1;
     pxDay.set(d, cur);
   }
-  for (const [d, v] of pxDay) {
-    const cur = day(d);
-    cur.pageViews = Math.max(cur.pageViews, v.pageViews);
-    cur.ic = Math.max(cur.ic, v.ic);
+  if (source !== "meta") {
+    for (const [d, v] of pxDay) {
+      const cur = day(d);
+      cur.pageViews = Math.max(cur.pageViews, v.pageViews);
+    }
   }
+  // IC diário = pedidos Hotmart iniciados no dia (transação distinta),
+  // mesma definição do funil; pixel não entra.
+  if (source === "meta") for (const d of days.values()) d.ic = 0;
+  const icDayTx = new Map<string, Set<string>>();
+  for (const e of events) {
+    if (!INITIATED_EVENTS.includes(e.event_type) || !e.transaction) continue;
+    const d = fmtDay.format(new Date(e.created_at));
+    const set = icDayTx.get(d) ?? new Set<string>();
+    set.add(e.transaction); icDayTx.set(d, set);
+  }
+  for (const [d, set] of icDayTx) day(d).ic = Math.max(day(d).ic, set.size);
   const agg = (key: (e: (typeof events)[number]) => string) => {
     const m = new Map<string, { name: string; sales: number; revenueUsd: number }>();
     for (const e of events) {
@@ -251,7 +301,8 @@ export async function GET(request: NextRequest) {
       revenueUsd, revenueBrl, sales: salesCount, spend, tax, clicks, impressions, reach, pageViews, ic,
       viewContent: pxViewContentRes.count ?? 0, leads: pxLeadRes.count ?? 0,
       grossUsd, refundedUsd, chargebackUsd,
-      pixelPageViews: pxPageViewRes.count ?? 0, pixelIc: pxIcRes.count ?? 0,
+      pixelPageViews, pixelIc, metaPageViews, pageViewsSource,
+      icSource: "hotmart", initiatedOrders,
       pending, refunded, chargebacks, cancelled, approvedEvents,
       extraFees, productCosts, expenses: expensesTotal, profit,
       roas: spend > 0 ? revenueBrl / spend : 0,
