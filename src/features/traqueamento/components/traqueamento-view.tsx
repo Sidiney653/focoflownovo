@@ -7,7 +7,7 @@
 // Notificações | Integrações. Dashboard padrão: FATIAS DE BOLO 01, com
 // order bumps e upsell/downsell rastreados separados por produto.
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useId } from "react";
 import {
   BarChart3, Bell, Building2, Check, ChevronDown, ChevronUp, Copy, Download, Eye, EyeOff, FileText, Filter,
   Image as ImageIcon, Info, Layers, Link2, Megaphone, MousePointerClick, Play,
@@ -156,8 +156,10 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
   const [crudError, setCrudError] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<Record<string, unknown> | null>(null);
   const [showCustomize, setShowCustomize] = useState(false);
+  const [showFunnelColor, setShowFunnelColor] = useState(false);
+  const [funnelColorSnapshot, setFunnelColorSnapshot] = useState<{ from: string; to: string } | null>(null);
   const [layoutSnapshot, setLayoutSnapshot] = useState<typeof resumoLayout | null>(null);
-  const [resumoLayout, setResumoLayout] = useState<{ fatias?: string[]; principal?: string[]; accent?: string; hideValues?: boolean }>(() => {
+  const [resumoLayout, setResumoLayout] = useState<{ fatias?: string[]; principal?: string[]; accent?: string; hideValues?: boolean; funnelColors?: Partial<Record<"fatias" | "principal", { from: string; to: string }>> }>(() => {
     try { return JSON.parse(localStorage.getItem("traq-resumo-layout") || "{}"); } catch { return {}; }
   });
 
@@ -457,6 +459,45 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
       { label: "ICs", value: t.ic }, { label: "Vendas Inic.", value: t.pending + t.sales },
       { label: "Vendas Apr.", value: t.sales },
     ];
+    const funnelColor = resumoLayout.funnelColors?.[dashboard] ?? FUNNEL_PRESETS[0];
+    const previewFunnelColor = (c: { from: string; to: string }) =>
+      setResumoLayout({ ...resumoLayout, funnelColors: { ...resumoLayout.funnelColors, [dashboard]: c } });
+    const funnelColorPanel = (
+      <div className="space-y-3 rounded-xl border border-slate-600 bg-slate-900/60 p-3 text-white">
+        <div className="text-sm font-semibold">Cor do funil — {dashboard === "fatias" ? "FATIAS DE BOLO 01" : "Principal"}</div>
+        <div className="flex flex-wrap gap-2">
+          {FUNNEL_PRESETS.map((preset) => (
+            <button key={preset.label} type="button" title={preset.label} aria-label={`Cor do funil ${preset.label}`}
+              onClick={() => previewFunnelColor({ from: preset.from, to: preset.to })}
+              className={`h-9 w-14 rounded-lg border-2 ${funnelColor.from === preset.from && funnelColor.to === preset.to ? "border-white" : "border-transparent"}`}
+              style={{ background: `linear-gradient(90deg, ${preset.from}, ${preset.to})` }} />
+          ))}
+        </div>
+        <div className="flex flex-wrap items-end gap-3 text-xs">
+          <label className="space-y-1"><span className="block text-slate-300">Cor inicial</span>
+            <span className="flex items-center gap-2">
+              <input type="color" value={funnelColor.from} aria-label="Cor inicial do funil"
+                onChange={(e) => previewFunnelColor({ ...funnelColor, from: e.target.value })}
+                className="h-9 w-12 cursor-pointer rounded border border-slate-600 bg-transparent" />
+              <span className="font-mono uppercase">{funnelColor.from}</span></span></label>
+          <label className="space-y-1"><span className="block text-slate-300">Cor final</span>
+            <span className="flex items-center gap-2">
+              <input type="color" value={funnelColor.to} aria-label="Cor final do funil"
+                onChange={(e) => previewFunnelColor({ ...funnelColor, to: e.target.value })}
+                className="h-9 w-12 cursor-pointer rounded border border-slate-600 bg-transparent" />
+              <span className="font-mono uppercase">{funnelColor.to}</span></span></label>
+          <span className="ml-auto flex gap-1.5">
+            <Button size="sm" variant="outline" onClick={() => {
+              if (funnelColorSnapshot) previewFunnelColor(funnelColorSnapshot);
+              setShowFunnelColor(false);
+            }}>Cancelar</Button>
+            <Button size="sm" onClick={() => { saveResumoLayout(resumoLayout); setShowFunnelColor(false); toast.success("Cor do funil salva."); }}>
+              Salvar cor</Button>
+          </span>
+        </div>
+        <p className="text-[11px] text-slate-400">A prévia muda na hora no funil; Salvar grava na sua conta para este dashboard.</p>
+      </div>
+    );
     const goalRev = Number(prefs?.daily_goal_revenue) || 0;
     const goalProfit = Number(prefs?.daily_goal_profit) || 0;
 
@@ -508,7 +549,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
           <p className="text-[10px] text-muted-foreground">Receita da hora − gasto do período dividido por hora.</p></>);
         case "vendasDia": return hourBars(data.daily.slice(-14).map((d) => ({ label: d.date.slice(8), value: d.sales, display: `${d.date}: ${d.sales} venda(s)` })));
         case "funilConversao": return (
-          <div className="mt-2"><ConversionFunnel stages={funnel} compact hideValues={resumoLayout.hideValues} /></div>);
+          <div className="mt-2"><ConversionFunnel stages={funnel} compact hideValues={resumoLayout.hideValues} from={funnelColor.from} to={funnelColor.to} /></div>);
         case "fatInvLucroHora": return (
           <div className="mt-2 space-y-1 text-xs">
             {data.byHour.filter((h) => h.sales > 0 || h.revenueUsd > 0).map((h) => {
@@ -559,6 +600,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
                 {cards.length === 0 && <span className="text-sm text-muted-foreground">Nenhum cartão \u2014 adicione abaixo.</span>}
               </div>
             </div>
+            {funnelColorPanel}
             {[...new Set(ALL_CARDS.map((c) => c.group))].map((g) => (
               <div key={g}>
                 <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g}</div>
@@ -606,12 +648,17 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
             <span className="ml-auto flex items-center gap-2 text-xs text-slate-300">
               <span className={`h-2 w-2 rounded-full ${liveStatus === "ao vivo" ? "animate-pulse bg-emerald-400" : "bg-amber-400"}`} />
               {liveStatus === "ao vivo" ? "Tempo real" : "Atualizando a cada 5s"}
+              <button type="button" title="Definir cor do funil" aria-label="Definir cor do funil"
+                onClick={() => { if (!showFunnelColor) setFunnelColorSnapshot(funnelColor); setShowFunnelColor((v) => !v); }}
+                className={`rounded-full p-1.5 hover:bg-white/15 ${showFunnelColor ? "bg-white/20" : ""}`}>
+                <Palette className="h-4 w-4" /></button>
               <span title="Percentuais relativos aos cliques (100%). Cliques e visitas do Meta/pixel, ICs e vendas da Hotmart.">
                 <Info className="h-4 w-4 text-slate-400" />
               </span>
             </span>
           </div>
-          <ConversionFunnel stages={funnel} hideValues={resumoLayout.hideValues} />
+          {showFunnelColor && <div className="mb-3">{funnelColorPanel}</div>}
+          <ConversionFunnel stages={funnel} hideValues={resumoLayout.hideValues} from={funnelColor.from} to={funnelColor.to} />
           <p className="mt-1 text-xs text-slate-400">
             Custo por visita {moneyOrDash(div(t.spend, t.pageViews))} · custo por IC {moneyOrDash(div(t.spend, t.ic))}
           </p>
@@ -1430,11 +1477,21 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
   );
 }
 
+const FUNNEL_PRESETS = [
+  { label: "Azul → roxo", from: "#2563eb", to: "#ec4899" },
+  { label: "Verde", from: "#059669", to: "#84cc16" },
+  { label: "Laranja", from: "#ea580c", to: "#facc15" },
+  { label: "Rosa", from: "#db2777", to: "#f9a8d4" },
+  { label: "Vermelho", from: "#dc2626", to: "#f97316" },
+  { label: "Turquesa", from: "#0891b2", to: "#2dd4bf" },
+  { label: "Dourado", from: "#b45309", to: "#fde047" },
+];
+
 /** Funil igual ao da Utmify: forma afunilando com gradiente
  * azul → roxo → rosa, % relativos aos cliques dentro de cada etapa,
  * contagem embaixo e divisórias verticais. */
-function ConversionFunnel({ stages, compact = false, hideValues = false }: {
-  stages: { label: string; value: number }[]; compact?: boolean; hideValues?: boolean;
+function ConversionFunnel({ stages, compact = false, hideValues = false, from = "#2563eb", to = "#ec4899" }: {
+  stages: { label: string; value: number }[]; compact?: boolean; hideValues?: boolean; from?: string; to?: string;
 }) {
   const W = 1000, H = compact ? 190 : 240, TOP = 34, BOTTOM = 30;
   const mid = TOP + (H - TOP - BOTTOM) / 2;
@@ -1456,13 +1513,14 @@ function ConversionFunnel({ stages, compact = false, hideValues = false }: {
     return d;
   };
   const path = `${smooth(topPts)} L ${W} ${botPts[botPts.length - 1][1]} ${smooth([...botPts].reverse()).replace(/^M [^C]+/, "")} Z`;
-  const gid = compact ? "ff-funnel-grad-c" : "ff-funnel-grad";
+  const gid = useId().replace(/[^a-zA-Z0-9]/g, "");
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Funil de Conversão">
       <defs>
         <linearGradient id={gid} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="#2563eb" /><stop offset="35%" stopColor="#4f46e5" />
-          <stop offset="65%" stopColor="#9333ea" /><stop offset="100%" stopColor="#ec4899" />
+          <stop offset="0%" stopColor={from} />
+          <stop offset="50%" stopColor={`color-mix(in srgb, ${from} 50%, ${to})`} />
+          <stop offset="100%" stopColor={to} />
         </linearGradient>
       </defs>
       <path d={path} fill={`url(#${gid})`} style={{ transition: "all .6s ease" }} />
