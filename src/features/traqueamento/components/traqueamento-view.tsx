@@ -7,10 +7,10 @@
 // Notificações | Integrações. Dashboard padrão: FATIAS DE BOLO 01, com
 // order bumps e upsell/downsell rastreados separados por produto.
 
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BarChart3, Bell, Building2, Check, ChevronDown, ChevronUp, Copy, Download, Eye, EyeOff, FileText, Filter,
-  Image as ImageIcon, Layers, Link2, Megaphone, MousePointerClick, Play,
+  Image as ImageIcon, Info, Layers, Link2, Megaphone, MousePointerClick, Play,
   Palette, Pencil, Plus, Radio, Receipt, RefreshCw, RotateCcw, Scale, Settings, ShoppingBag,
   ShoppingCart, SlidersHorizontal, Trash2, TrendingUp, Wallet, XCircle, Zap,
 } from "lucide-react";
@@ -127,6 +127,9 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
   const [period, setPeriod] = useState("hoje");
   const [data, setData] = useState<DataPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [liveIds, setLiveIds] = useState<Set<string>>(new Set());
+  const [liveStatus, setLiveStatus] = useState<"conectando" | "ao vivo" | "polling">("conectando");
+  const seenEventIds = useRef<Set<string> | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
 
   // Meta
@@ -161,16 +164,34 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
   const taxRate = data?.taxRate ?? 0.1382;
   const profitOf = useCallback((r: { revenue: number; spend: number }) => r.revenue - r.spend * (1 + taxRate), [taxRate]);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await fetch(`/api/traqueamento/data?period=${period}&dashboard=${dashboard}`, { cache: "no-store" });
       const json = await res.json();
       if (!res.ok || !json.ok) throw new Error(json.error ?? "Erro ao carregar");
+      // Tempo real: detecta eventos novos (pixel + Hotmart), destaca e avisa.
+      const incoming: { id: string; label: string }[] = [
+        ...((json.pixelEvents ?? []) as Record<string, unknown>[]).map((e) => ({ id: `px:${String(e.id)}`, label: String(e.event_name ?? "Evento pixel") })),
+        ...((json.events ?? []) as EventRow[]).map((e) => ({ id: `hm:${e.id}`, label: e.event_type })),
+      ];
+      if (seenEventIds.current === null) {
+        seenEventIds.current = new Set(incoming.map((e) => e.id));
+      } else {
+        const fresh = incoming.filter((e) => !seenEventIds.current!.has(e.id));
+        if (fresh.length) {
+          fresh.forEach((e) => seenEventIds.current!.add(e.id));
+          setLiveIds((prev) => new Set([...prev, ...fresh.map((e) => e.id)]));
+          toast.success(fresh.length === 1 ? `Novo evento: ${fresh[0].label}` : `${fresh.length} novos eventos recebidos`);
+          window.setTimeout(() => setLiveIds((prev) => {
+            const next = new Set(prev); fresh.forEach((e) => next.delete(e.id)); return next;
+          }), 10000);
+        }
+      }
       setData(json); setTokenConfigured(Boolean(json.tokenConfigured));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Erro ao carregar o traqueamento");
-    } finally { setLoading(false); }
+      if (!silent) toast.error(e instanceof Error ? e.message : "Erro ao carregar o traqueamento");
+    } finally { if (!silent) setLoading(false); }
   }, [period, dashboard]);
 
   const loadMeta = useCallback(async () => {
@@ -222,13 +243,22 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
     if (table) loadCrud(table);
     if (tab === "regras") loadCrud("tracking_rule_runs");
   }, [tab, loadCrud]);
+  // Eventos em tempo real: Supabase Realtime (pixel + Hotmart) com
+  // fallback polling 5s no Resumo/Eventos. Resumo, funil e contadores
+  // atualizam sozinhos, sem recarregar a página.
   useEffect(() => {
     const supabase = createClient();
-    const channel = supabase.channel("hotmart-events-live")
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "hotmart_events" }, () => { loadData(); if (tab === "meta") loadMeta(); })
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, [loadData, loadMeta, tab]);
+    let timer: number | undefined;
+    const refresh = () => { loadData(true); if (tab === "meta") loadMeta(); };
+    const channel = supabase.channel(`traqueamento-live-${workspaceId}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "hotmart_events", filter: `workspace_id=eq.${workspaceId}` }, refresh)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "tracking_pixel_events", filter: `workspace_id=eq.${workspaceId}` }, refresh)
+      .subscribe((status) => setLiveStatus(status === "SUBSCRIBED" ? "ao vivo" : "polling"));
+    if (tab === "resumo" || tab === "eventos") {
+      timer = window.setInterval(() => { if (!document.hidden) loadData(true); }, 5000);
+    }
+    return () => { if (timer) window.clearInterval(timer); supabase.removeChannel(channel); };
+  }, [loadData, loadMeta, tab, workspaceId]);
 
   const copy = async (text: string, key: string) => {
     try { await navigator.clipboard.writeText(text); setCopied(key); toast.success("Copiado!"); }
@@ -423,11 +453,10 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
     };
     const bumpsTotal = data.bumps.reduce((a, b) => ({ sales: a.sales + b.sales, revenueUsd: a.revenueUsd + b.revenueUsd }), { sales: 0, revenueUsd: 0 });
     const funnel = [
-      { label: "Cliques", value: t.clicks }, { label: "Vis. página", value: t.pageViews },
-      { label: "ICs", value: t.ic }, { label: "Vendas inic.", value: t.pending + t.sales },
-      { label: "Vendas aprov.", value: t.sales },
+      { label: "Cliques", value: t.clicks }, { label: "Vis. Página", value: t.pageViews },
+      { label: "ICs", value: t.ic }, { label: "Vendas Inic.", value: t.pending + t.sales },
+      { label: "Vendas Apr.", value: t.sales },
     ];
-    const maxFunnel = Math.max(1, ...funnel.map((f) => f.value));
     const goalRev = Number(prefs?.daily_goal_revenue) || 0;
     const goalProfit = Number(prefs?.daily_goal_profit) || 0;
 
@@ -479,10 +508,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
           <p className="text-[10px] text-muted-foreground">Receita da hora − gasto do período dividido por hora.</p></>);
         case "vendasDia": return hourBars(data.daily.slice(-14).map((d) => ({ label: d.date.slice(8), value: d.sales, display: `${d.date}: ${d.sales} venda(s)` })));
         case "funilConversao": return (
-          <div className="mt-2 space-y-1.5">{funnel.map((f) => (
-            <div key={f.label}><div className="flex justify-between text-xs"><span>{f.label}</span><strong>{f.value}</strong></div>
-              <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary" style={{ width: `${(f.value / maxFunnel) * 100}%` }} /></div></div>))}
-          </div>);
+          <div className="mt-2"><ConversionFunnel stages={funnel} compact hideValues={resumoLayout.hideValues} /></div>);
         case "fatInvLucroHora": return (
           <div className="mt-2 space-y-1 text-xs">
             {data.byHour.filter((h) => h.sales > 0 || h.revenueUsd > 0).map((h) => {
@@ -574,21 +600,24 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
           </Card>
         )}
 
+        <Card className="border-slate-700 bg-slate-800 p-4 text-white">
+          <div className="mb-1 flex items-center gap-2">
+            <h3 className="font-semibold">Funil de Conversão (Meta Ads)</h3>
+            <span className="ml-auto flex items-center gap-2 text-xs text-slate-300">
+              <span className={`h-2 w-2 rounded-full ${liveStatus === "ao vivo" ? "animate-pulse bg-emerald-400" : "bg-amber-400"}`} />
+              {liveStatus === "ao vivo" ? "Tempo real" : "Atualizando a cada 5s"}
+              <span title="Percentuais relativos aos cliques (100%). Cliques e visitas do Meta/pixel, ICs e vendas da Hotmart.">
+                <Info className="h-4 w-4 text-slate-400" />
+              </span>
+            </span>
+          </div>
+          <ConversionFunnel stages={funnel} hideValues={resumoLayout.hideValues} />
+          <p className="mt-1 text-xs text-slate-400">
+            Custo por visita {moneyOrDash(div(t.spend, t.pageViews))} · custo por IC {moneyOrDash(div(t.spend, t.ic))}
+          </p>
+        </Card>
+
         <div className="grid gap-4 lg:grid-cols-2">
-          <Card className="p-4">
-            <h3 className="mb-3 font-semibold">Funil de conversão (Meta Ads)</h3>
-            {funnel.map((f) => (
-              <div key={f.label} className="mb-2">
-                <div className="flex justify-between text-sm"><span>{f.label}</span><strong>{f.value}</strong></div>
-                <div className="h-2.5 overflow-hidden rounded-full bg-muted">
-                  <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${(f.value / maxFunnel) * 100}%` }} />
-                </div>
-              </div>
-            ))}
-            <p className="mt-2 text-xs text-muted-foreground">
-              Custo por visita {moneyOrDash(div(t.spend, t.pageViews))} · custo por IC {moneyOrDash(div(t.spend, t.ic))}
-            </p>
-          </Card>
 
           <Card className="p-4">
             <h3 className="mb-3 font-semibold">Vendas por produto {dashboard === "fatias" && "(FATIAS DE BOLO 01)"}</h3>
@@ -821,10 +850,10 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
         </div>
         {renderPixelEvents()}
         <Card className="p-4">
-          <h3 className="mb-2 flex items-center gap-2 font-semibold"><Radio className="h-4 w-4" />Eventos recebidos em tempo real</h3>
+          <h3 className="mb-2 flex items-center gap-2 font-semibold"><Radio className="h-4 w-4" />Eventos recebidos em tempo real<span className={`ml-1 flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${liveStatus === "ao vivo" ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"}`}><span className={`h-1.5 w-1.5 rounded-full ${liveStatus === "ao vivo" ? "animate-pulse bg-emerald-500" : "bg-amber-500"}`} />{liveStatus === "ao vivo" ? "Ao vivo" : "Atualizando a cada 5s"}</span></h3>
           {events.length === 0 && <p className="text-sm text-muted-foreground">Nenhum evento ainda. O webhook já está ativo na Hotmart; o próximo IC ou venda aparece aqui na hora.</p>}
           {events.slice(0, 100).map((e) => (
-            <div key={e.id} className="flex flex-wrap items-center gap-2 border-b py-2 text-sm last:border-0">
+            <div key={e.id} className={`flex flex-wrap items-center gap-2 border-b px-2 py-2 text-sm last:border-0 ${liveIds.has(`hm:${e.id}`) ? "animate-pulse rounded-lg bg-emerald-500/15 ring-1 ring-emerald-500/40" : ""}`}>
               <span className="text-muted-foreground">{timeOf(e.event_at ?? e.created_at)}</span>
               <EventBadge type={e.event_type} />
               <span className="font-medium">{e.product_name ?? "Produto"}</span>
@@ -847,7 +876,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
           Nenhum evento de pixel ainda. Cadastre em Integrações &gt; Pixel e cole o código na página de vendas;
           PageView, ViewContent, InitiateCheckout e Purchase aparecem aqui com status de envio.</p>}
         {list.slice(0, 100).map((e) => (
-          <div key={String(e.id)} className="flex flex-wrap items-center gap-2 border-b py-2 text-sm last:border-0">
+          <div key={String(e.id)} className={`flex flex-wrap items-center gap-2 border-b px-2 py-2 text-sm last:border-0 ${liveIds.has(`px:${String(e.id)}`) ? "animate-pulse rounded-lg bg-emerald-500/15 ring-1 ring-emerald-500/40" : ""}`}>
             <span className="text-muted-foreground">{timeOf(String(e.created_at))}</span>
             <span className="font-medium">{String(e.event_name)}</span>
             <span className="text-xs text-muted-foreground">pixel {String(e.pixel_id ?? "—")}</span>
@@ -1398,6 +1427,62 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
       {tab === "notificacoes" && renderNotificacoes()}
       {tab === "integracoes" && renderIntegracoes()}
     </div>
+  );
+}
+
+/** Funil igual ao da Utmify: forma afunilando com gradiente
+ * azul → roxo → rosa, % relativos aos cliques dentro de cada etapa,
+ * contagem embaixo e divisórias verticais. */
+function ConversionFunnel({ stages, compact = false, hideValues = false }: {
+  stages: { label: string; value: number }[]; compact?: boolean; hideValues?: boolean;
+}) {
+  const W = 1000, H = compact ? 190 : 240, TOP = 34, BOTTOM = 30;
+  const mid = TOP + (H - TOP - BOTTOM) / 2;
+  const maxH = H - TOP - BOTTOM;
+  const base = Math.max(1, stages[0]?.value ?? 0);
+  const heights = stages.map((s) => Math.max(3, Math.min(1, s.value / base) * maxH));
+  const colW = W / stages.length;
+  // Fronteiras: etapa i afunila da altura dela para a da próxima.
+  const bounds = [...heights, heights[heights.length - 1]];
+  const topPts = bounds.map((h, i) => [i * colW, mid - h / 2] as const);
+  const botPts = bounds.map((h, i) => [i * colW, mid + h / 2] as const);
+  const smooth = (pts: readonly (readonly [number, number])[]) => {
+    let d = `M ${pts[0][0]} ${pts[0][1]}`;
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, y0] = pts[i - 1]; const [x1, y1] = pts[i];
+      const cx = (x0 + x1) / 2;
+      d += ` C ${cx} ${y0}, ${cx} ${y1}, ${x1} ${y1}`;
+    }
+    return d;
+  };
+  const path = `${smooth(topPts)} L ${W} ${botPts[botPts.length - 1][1]} ${smooth([...botPts].reverse()).replace(/^M [^C]+/, "")} Z`;
+  const gid = compact ? "ff-funnel-grad-c" : "ff-funnel-grad";
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Funil de Conversão">
+      <defs>
+        <linearGradient id={gid} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#2563eb" /><stop offset="35%" stopColor="#4f46e5" />
+          <stop offset="65%" stopColor="#9333ea" /><stop offset="100%" stopColor="#ec4899" />
+        </linearGradient>
+      </defs>
+      <path d={path} fill={`url(#${gid})`} style={{ transition: "all .6s ease" }} />
+      {stages.map((s, i) => {
+        const cx = i * colW + colW / 2;
+        const pctVal = stages[0]?.value ? (s.value / stages[0].value) * 100 : 0;
+        return (
+          <g key={s.label}>
+            {i > 0 && <line x1={i * colW} y1={TOP - 8} x2={i * colW} y2={H - BOTTOM + 6} stroke="#64748b" strokeOpacity="0.55" strokeWidth="1.5" />}
+            <text x={cx} y={20} textAnchor="middle" fill="#e2e8f0" fontSize={compact ? 15 : 17} fontWeight="600">{s.label}</text>
+            <text x={cx} y={mid + 6} textAnchor="middle" fill="#ffffff" fontSize={compact ? 17 : 20} fontWeight="700">
+              {hideValues ? "•••" : `${pctVal % 1 === 0 ? pctVal.toFixed(0) : pctVal.toFixed(1).replace(".", ",")}%`}
+            </text>
+            <text x={cx} y={H - 8} textAnchor="middle" fill="#e2e8f0" fontSize={compact ? 15 : 17} fontWeight="600">
+              {hideValues ? "•••" : s.value.toLocaleString("pt-BR")}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
   );
 }
 
