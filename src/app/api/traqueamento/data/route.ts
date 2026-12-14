@@ -175,7 +175,7 @@ export async function GET(request: NextRequest) {
     .filter((e) => INITIATED_EVENTS.includes(e.event_type))
     .map((e) => e.transaction).filter(Boolean));
   const initiatedOrders = initiatedTx.size;
-  let ic = Math.max(initiatedOrders, salesCount, source === "meta" ? 0 : trafficIc);
+  const ic = Math.max(initiatedOrders, salesCount, source === "meta" ? 0 : trafficIc);
 
   const taxFee = fees.find((f) => f.kind === "meta_tax");
   const taxRate = taxFee?.percent != null ? Number(taxFee.percent) / 100 : META_TAX_RATE;
