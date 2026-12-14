@@ -67,26 +67,31 @@ export async function GET(request: NextRequest) {
   const inPreset = (name: string | null) =>
     dashboard === "principal" || classifyProduct(name).presetName !== null;
 
-  const [salesRes, trafficRes, eventsRes, feesRes, expensesRes] = await Promise.all([
+  const eventsQuery = (cols: string) => supabase.from("hotmart_events")
+      .select(cols)
+      .eq("workspace_id", workspaceId).eq("is_test", false)
+      .gte("created_at", `${from}T00:00:00-03:00`).lte("created_at", `${to}T23:59:59-03:00`)
+      .order("created_at", { ascending: false }).limit(3000);
+  const EVENT_COLS = "id,event_type,transaction,product_name,status,value,currency,buyer_name,buyer_email_masked,utm_source,utm_medium,utm_campaign,utm_content,utm_term,sck,event_at,created_at,payment_type,country";
+  const [salesRes, trafficRes, eventsResRaw, feesRes, expensesRes] = await Promise.all([
     supabase.from("hotmart_sales").select("sale_date,product,sales_count,revenue_usd")
       .eq("workspace_id", workspaceId).gte("sale_date", from).lte("sale_date", to).limit(5000),
     supabase.from("traffic_reports")
       .select("report_date,product,campaign,spend,meta_tax,clicks,page_views,ctr,ic,purchases,revenue")
       .eq("workspace_id", workspaceId).gte("report_date", from).lte("report_date", to).limit(5000),
-    supabase.from("hotmart_events")
-      .select("id,event_type,transaction,product_name,status,value,currency,buyer_name,buyer_email_masked,utm_source,utm_medium,utm_campaign,utm_content,utm_term,sck,event_at,created_at,payment_type,country")
-      .eq("workspace_id", workspaceId).eq("is_test", false)
-      .gte("created_at", `${from}T00:00:00-03:00`).lte("created_at", `${to}T23:59:59-03:00`)
-      .order("created_at", { ascending: false }).limit(3000),
+    eventsQuery(`${EVENT_COLS},gross_value,gross_currency`),
     supabase.from("tracking_fees").select("*").eq("workspace_id", workspaceId).eq("active", true),
     supabase.from("tracking_expenses").select("*").eq("workspace_id", workspaceId)
       .gte("expense_date", from).lte("expense_date", to),
   ]);
 
+  // Migration 0033 pendente: gross_value ainda não existe, relê sem ela.
+  const eventsRes = eventsResRaw.error ? await eventsQuery(EVENT_COLS) : eventsResRaw;
   const sales = (salesRes.data ?? []).filter((s) => inPreset(s.product));
   const traffic = (trafficRes.data ?? []).filter((t) =>
     dashboard === "principal" || t.product === "Rebanadas de Pastel PRO" || inPreset(t.product));
-  const events = (eventsRes.data ?? []).filter((e) => inPreset(e.product_name));
+  type EventRow = { id: string; event_type: string; transaction: string | null; product_name: string | null; status: string | null; value: number | null; currency: string | null; buyer_name: string | null; buyer_email_masked: string | null; utm_source: string | null; utm_medium: string | null; utm_campaign: string | null; utm_content: string | null; utm_term: string | null; sck: string | null; event_at: string | null; created_at: string; payment_type: string | null; country: string | null; gross_value?: number | null; gross_currency?: string | null };
+  const events = ((eventsRes.data ?? []) as unknown as EventRow[]).filter((e) => inPreset(e.product_name));
   const fees = feesRes.error ? [] : feesRes.data ?? [];
   const expenses = expensesRes.error ? [] : expensesRes.data ?? [];
   const configTablesReady = !feesRes.error && !expensesRes.error;
@@ -100,6 +105,7 @@ export async function GET(request: NextRequest) {
   let metaPageViews: number | null = null;
   let source: "meta" | "fallback" = "fallback";
   let metaStale = false; let metaFetchedAt: string | null = null;
+  let unlinkedSpend = 0; let unlinkedCampaigns: string[] = [];
   let metaError: string | null = metaToken() ? null : "META_ACCESS_TOKEN não configurado na Vercel";
   // Vínculo dashboard->campanhas: tabela 0029 se existir, senão preset.
   const link = DASHBOARD_META_LINKS[dashboard];
@@ -120,6 +126,11 @@ export async function GET(request: NextRequest) {
       metaStale = metaRes.stale; metaFetchedAt = metaRes.fetchedAt;
       const ids = new Set(linkedCampaigns.map((c) => c.id));
       const rows = metaRes.rows.filter((r) => ids.has(r.id));
+      // Auditoria Ads Manager: dashboard soma só campanhas vinculadas;
+      // gasto fora do vínculo é exposto (não escondido nem somado).
+      const unlinked = metaRes.rows.filter((r) => !ids.has(r.id) && r.spend > 0);
+      unlinkedSpend = unlinked.reduce((a, r) => a + r.spend, 0);
+      unlinkedCampaigns = unlinked.map((r) => r.name);
       if (rows.length === 0) {
         // Meta respondeu sem nenhuma campanha vinculada: NÃO zerar em
         // silêncio — mantém fallback e mostra o problema na tela.
@@ -298,12 +309,26 @@ export async function GET(request: NextRequest) {
   const byPlacement = agg((e) => (e as Record<string,unknown>).utm_content as string || "Sem posicionamento");
   const evValueUsd = (types: string[]) => events.filter((e) => types.includes(e.event_type))
     .reduce((a, e) => a + (e.currency === "USD" ? Number(e.value) || 0 : (Number(e.value) || 0) / COTACAO_USD_BRL), 0);
-  const grossUsd = Math.max(revenueUsd, evValueUsd(["PURCHASE_APPROVED", "PURCHASE_COMPLETE"]));
+  // Faturamento bruto (padrão Utmify): preço pago pelo comprador
+  // (gross_value), só PURCHASE_APPROVED e transação distinta — COMPLETE
+  // é a mesma venda e duplicava. Líquido (revenueUsd) = comissão do
+  // produtor já sem taxas/impostos Hotmart. Evento antigo sem
+  // gross_value cai no líquido como piso, nunca abaixo dele.
+  const grossTx = new Map<string, number>();
+  for (const e of events) {
+    if (e.event_type !== "PURCHASE_APPROVED" || !e.transaction) continue;
+    const g = (e as Record<string, unknown>).gross_value;
+    const gc = (e as Record<string, unknown>).gross_currency;
+    const v = g != null ? (gc === "USD" ? Number(g) || 0 : (Number(g) || 0) / COTACAO_USD_BRL)
+      : (e.currency === "USD" ? Number(e.value) || 0 : (Number(e.value) || 0) / COTACAO_USD_BRL);
+    grossTx.set(e.transaction, Math.max(grossTx.get(e.transaction) ?? 0, v));
+  }
+  const grossUsd = Math.max(revenueUsd, [...grossTx.values()].reduce((a, v) => a + v, 0));
   const refundedUsd = evValueUsd(["PURCHASE_REFUNDED"]);
   const chargebackUsd = evValueUsd(["PURCHASE_CHARGEBACK"]);
   return NextResponse.json({
     ok: true, period, dashboard, from, to, source, metaError, metaStale, metaFetchedAt,
-    linkedAccounts, linkedCampaigns,
+    linkedAccounts, linkedCampaigns, unlinkedSpend, unlinkedCampaigns,
     tokenConfigured: Boolean(metaToken()), configTablesReady,
     usdBrl: COTACAO_USD_BRL, taxRate,
     totals: {

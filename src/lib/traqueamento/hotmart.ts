@@ -12,8 +12,10 @@ export interface HotmartEventRow {
   product_id: string | null;
   product_name: string | null;
   status: string | null;
-  value: number | null;
+  value: number | null; // líquido: comissão do produtor (padrão Utmify)
   currency: string | null;
+  gross_value: number | null; // bruto: preço pago pelo comprador
+  gross_currency: string | null;
   buyer_name: string | null;
   buyer_email_masked: string | null;
   payment_type: string | null;
@@ -97,6 +99,8 @@ export function parseHotmartWebhook(body: unknown): HotmartEventRow | null {
   const producer = commissions.map(obj).find((c) => str(c.source)?.toUpperCase() === "PRODUCER");
   const value = num(producer?.value) ?? num(price.value);
   const currency = (str(producer?.currency_value, 3) ?? str(price.currency_value, 3) ?? str(price.currency, 3))?.toUpperCase() ?? null;
+  const grossValue = num(price.value);
+  const grossCurrency = (str(price.currency_value, 3) ?? str(price.currency, 3))?.toUpperCase() ?? null;
 
   const sck = str(tracking.source_sck, 500) ?? str(purchase.sck, 500);
   const source = str(tracking.source, 500) ?? str(purchase.source, 500);
@@ -114,6 +118,8 @@ export function parseHotmartWebhook(body: unknown): HotmartEventRow | null {
     status: str(purchase.status, 40)?.toUpperCase() ?? null,
     value,
     currency: currency && currency.length === 3 ? currency : null,
+    gross_value: grossValue,
+    gross_currency: grossCurrency && grossCurrency.length === 3 ? grossCurrency : null,
     buyer_name: str(buyer.name, 160),
     buyer_email_masked: maskEmail(str(buyer.email)),
     payment_type: str(payment.type, 40)?.toUpperCase() ?? str(purchase.payment_type, 40)?.toUpperCase() ?? null,

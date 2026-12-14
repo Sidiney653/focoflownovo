@@ -1,4 +1,5 @@
 import "server-only";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 // Meta Marketing API (Graph) — leitura de insights/status e liga/desliga
 // de campanha/conjunto/anúncio. Token de usuário do sistema em
@@ -62,6 +63,28 @@ export async function graphGet(path: string, params: Record<string, string>): Pr
     throw new Error(`${typeof err.message === "string" ? err.message : `Meta API ${res.status}`}${code}`);
   }
   return json;
+}
+
+// Segue paging.next até o fim (teto 20 páginas): limit=500 sozinho
+// truncava conta com muitas campanhas/conjuntos/anúncios e o gasto do
+// período ficava menor que o Gerenciador de Anúncios.
+export async function graphGetAll(path: string, params: Record<string, string>): Promise<Record<string, unknown>[]> {
+  const out: Record<string, unknown>[] = [];
+  let page = await graphGet(path, params);
+  for (let i = 0; i < 20; i++) {
+    if (Array.isArray(page.data)) out.push(...(page.data as Record<string, unknown>[]));
+    const next = (page.paging as Record<string, unknown> | undefined)?.next;
+    if (typeof next !== "string" || !next) break;
+    const res = await fetch(next, { cache: "no-store" });
+    const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok) {
+      const err = (json.error ?? {}) as Record<string, unknown>;
+      const code = err.code != null ? ` (#${String(err.code)}${err.error_subcode != null ? `/${String(err.error_subcode)}` : ""})` : "";
+      throw new Error(`${typeof err.message === "string" ? err.message : `Meta API ${res.status}`}${code}`);
+    }
+    page = json;
+  }
+  return out;
 }
 
 // Só vale repetir sem os campos de vídeo quando o erro é de campo
@@ -160,13 +183,16 @@ async function fetchMetaRowsLive(level: MetaLevel, period: string, accountIds: s
       ...(level === "adset" ? ["campaign_id", "campaign_name", "adset_id", "adset_name"] : []),
       ...(level === "ad" ? ["campaign_id", "campaign_name", "adset_id", "adset_name", "ad_id", "ad_name"] : []),
     ].join(",");
-    let insights: Record<string,unknown>;
-    try { insights = await graphGet(`${act}/insights`, { level, fields, ...timeRangeParam(period,from,to), limit: "500" }); }
+    // time_range explícito since/until: o Meta interpreta as datas no
+    // fuso da CONTA de anúncios, igual ao Gerenciador ao selecionar o
+    // mesmo intervalo. Preset last_7d/last_30d exclui hoje: não usar.
+    const insightParams = { level, fields, ...timeRangeParam(period,from,to), limit: "500", use_unified_attribution_setting: "true" };
+    let data: Record<string, unknown>[];
+    try { data = await graphGetAll(`${act}/insights`, insightParams); }
     catch (e) {
       if (!isFieldError(e)) throw e;
-      insights = await graphGet(`${act}/insights`, { level, fields: fields.split(",").filter(f=>!f.startsWith("video_")).join(","), ...timeRangeParam(period,from,to), limit: "500" });
+      data = await graphGetAll(`${act}/insights`, { ...insightParams, fields: fields.split(",").filter(f=>!f.startsWith("video_")).join(",") });
     }
-    const data = Array.isArray(insights.data) ? (insights.data as Record<string, unknown>[]) : [];
 
     // Status real dos objetos (insights não traz status).
     type ObjInfo = { name:string; status:string; effective:string; budget:number|null; campaignId:string|null; adsetId:string|null; campaignName:string|null; adsetName:string|null; createdTime:string|null; bidCap:number|null; spendLimit:number|null };
@@ -176,13 +202,13 @@ async function fetchMetaRowsLive(level: MetaLevel, period: string, accountIds: s
       const objFields = level==="campaign" ? "id,name,status,effective_status,daily_budget,lifetime_budget,spend_cap,created_time"
         : level==="adset" ? "id,name,status,effective_status,daily_budget,lifetime_budget,campaign_id,bid_amount,daily_min_spend_target,daily_spend_cap,created_time"
         : "id,name,status,effective_status,campaign_id,adset_id,created_time";
-      let objs: Record<string,unknown>;
-      try { objs = await graphGet(`${act}/${edge}`, { fields: objFields, limit: "500" }); }
+      let objs: Record<string, unknown>[];
+      try { objs = await graphGetAll(`${act}/${edge}`, { fields: objFields, limit: "500" }); }
       catch (e) {
         if (!isFieldError(e)) throw e;
-        objs = await graphGet(`${act}/${edge}`, { fields: "id,name,status,effective_status,daily_budget,lifetime_budget,created_time", limit: "500" });
+        objs = await graphGetAll(`${act}/${edge}`, { fields: "id,name,status,effective_status,daily_budget,lifetime_budget,created_time", limit: "500" });
       }
-      for (const o of (Array.isArray(objs.data) ? objs.data : []) as Record<string, unknown>[]) {
+      for (const o of objs) {
         const db = num(o.daily_budget);
         statusById.set(String(o.id), { name:String(o.name??""), status:String(o.status??""), effective:String(o.effective_status??""),
           budget: db>0?db/100:null, campaignId:o.campaign_id?String(o.campaign_id):(level==="campaign"?String(o.id):null),
@@ -278,35 +304,130 @@ export function blank(id: string, name: string, accountName: string, product: st
   };
 }
 
-// Cache em memória: o Resumo atualiza a cada 5s (tempo real), mas o Meta
-// NÃO pode ser chamado a cada poll — isso estoura o rate limit e o
-// Resumo caía para fallback zerado. 60s de cache por consulta; se o Meta
-// falhar (rate limit/token), devolve o último dado bom (stale) com o erro
-// real junto, em vez de zerar gasto/cliques/visitas em silêncio.
-const META_CACHE_TTL_MS = 60_000;
-const META_STALE_MAX_MS = 6 * 60 * 60_000;
+// Cache do Meta: o Resumo atualiza a cada 5s (tempo real), mas o Meta
+// NÃO pode ser chamado a cada poll — isso estoura o rate limit (#80004).
+// 5 min de cache por consulta (o poll de 5s só relê eventos
+// Hotmart/pixel; gasto/cliques/visitas do Meta renovam no máximo a cada
+// 5 min). O último dado bom fica PERSISTIDO no Supabase
+// (tracking_meta_cache, migration 0032), compartilhado entre todas as
+// instâncias da Vercel: instância nova sem memória serve o stale do
+// banco em vez de zerar gasto/cliques/visitas. Se o Meta limitar, entra
+// backoff exponencial (5→10→20→30 min) SEM retry, também persistido.
+// Nunca devolve zero se já houve dado bom para a consulta. Chamadas
+// simultâneas da mesma consulta dividem uma única ida ao Meta.
+const META_CACHE_TTL_MS = 5 * 60_000;
+const META_BACKOFF_BASE_MS = 5 * 60_000;
+const META_BACKOFF_MAX_MS = 30 * 60_000;
 const metaCache = new Map<string, { rows: InsightRow[]; at: number }>();
+const metaCooldown = new Map<string, { until: number; strikes: number; error: string }>();
+const metaInFlight = new Map<string, Promise<MetaRowsResult>>();
+
+export const isMetaRateLimit = (msg: string) =>
+  /\(#80004|\(#17\)|\(#4\)|too many calls|rate.?limit|request limit reached/i.test(msg);
 
 export interface MetaRowsResult { rows: InsightRow[]; stale: boolean; error: string | null; fetchedAt: string }
+
+interface PersistedMetaCache {
+  rows: InsightRow[] | null; at: number | null;
+  cooldownUntil: number | null; strikes: number; error: string | null;
+}
+
+// Tabela pode não existir ainda (migration 0032 pendente): qualquer erro
+// aqui só desliga a persistência, nunca quebra a consulta.
+async function readPersistedMetaCache(key: string): Promise<PersistedMetaCache | null> {
+  try {
+    const admin = createAdminClient();
+    if (!admin) return null;
+    const { data, error } = await admin.from("tracking_meta_cache")
+      .select("rows,fetched_at,cooldown_until,cooldown_strikes,last_error")
+      .eq("cache_key", key).maybeSingle();
+    if (error || !data) return null;
+    return {
+      rows: Array.isArray(data.rows) ? (data.rows as InsightRow[]) : null,
+      at: data.fetched_at ? new Date(data.fetched_at as string).getTime() : null,
+      cooldownUntil: data.cooldown_until ? new Date(data.cooldown_until as string).getTime() : null,
+      strikes: Number(data.cooldown_strikes) || 0,
+      error: (data.last_error as string | null) ?? null,
+    };
+  } catch { return null; }
+}
+
+async function writePersistedMetaCache(key: string, patch: Record<string, unknown>): Promise<void> {
+  try {
+    const admin = createAdminClient();
+    if (!admin) return;
+    await admin.from("tracking_meta_cache")
+      .upsert({ cache_key: key, ...patch, updated_at: new Date().toISOString() }, { onConflict: "cache_key" });
+  } catch { /* persistência é rede de segurança, não pode quebrar a rota */ }
+}
+
+const metaTotals = (rows: InsightRow[]) =>
+  rows.reduce((a, r) => a + (r.spend || 0) + (r.clicks || 0) + (r.pageViews || 0), 0);
 
 export async function fetchMetaRowsWithMeta(level: MetaLevel, period: string, accountIds: string[], from?: string|null, to?: string|null): Promise<MetaRowsResult> {
   const range = timeRangeParam(period, from, to).time_range;
   const key = [level, range, [...accountIds].sort().join(",")].join("|");
-  const hit = metaCache.get(key);
-  if (hit && Date.now() - hit.at < META_CACHE_TTL_MS) {
-    return { rows: hit.rows, stale: false, error: null, fetchedAt: new Date(hit.at).toISOString() };
+  const mem = metaCache.get(key);
+  if (mem && Date.now() - mem.at < META_CACHE_TTL_MS) {
+    return { rows: mem.rows, stale: false, error: null, fetchedAt: new Date(mem.at).toISOString() };
   }
-  try {
-    const rows = await fetchMetaRowsLive(level, period, accountIds, from, to);
-    metaCache.set(key, { rows, at: Date.now() });
-    return { rows, stale: false, error: null, fetchedAt: new Date().toISOString() };
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : "Erro no Meta";
-    if (hit && Date.now() - hit.at < META_STALE_MAX_MS) {
-      return { rows: hit.rows, stale: true, error: msg, fetchedAt: new Date(hit.at).toISOString() };
+  const pending = metaInFlight.get(key);
+  if (pending) return pending;
+  const run = (async (): Promise<MetaRowsResult> => {
+    // Último dado bom: memória desta instância ou Supabase (outras).
+    const persisted = await readPersistedMetaCache(key);
+    let lastGood: { rows: InsightRow[]; at: number } | null = mem ?? null;
+    if (persisted?.rows?.length && persisted.at && (!lastGood || persisted.at > lastGood.at)) {
+      lastGood = { rows: persisted.rows, at: persisted.at };
+      metaCache.set(key, lastGood);
     }
-    throw e;
-  }
+    if (lastGood && Date.now() - lastGood.at < META_CACHE_TTL_MS) {
+      return { rows: lastGood.rows, stale: false, error: null, fetchedAt: new Date(lastGood.at).toISOString() };
+    }
+    // Backoff ativo (memória ou persistido): não chama o Meta.
+    const coolMem = metaCooldown.get(key);
+    const coolUntil = Math.max(coolMem?.until ?? 0, persisted?.cooldownUntil ?? 0);
+    if (Date.now() < coolUntil) {
+      const msg = coolMem?.error ?? persisted?.error ?? "Meta limitou as consultas.";
+      if (lastGood) return { rows: lastGood.rows, stale: true, error: msg, fetchedAt: new Date(lastGood.at).toISOString() };
+      throw new Error(msg);
+    }
+    try {
+      const rows = await fetchMetaRowsLive(level, period, accountIds, from, to);
+      // Meta respondeu zerado mas já houve dado bom nesta consulta:
+      // gasto não volta a zero — mantém o último bom como stale.
+      if (lastGood && metaTotals(rows) === 0 && metaTotals(lastGood.rows) > 0) {
+        return { rows: lastGood.rows, stale: true, error: "Meta respondeu zerado; mantendo os últimos números bons.", fetchedAt: new Date(lastGood.at).toISOString() };
+      }
+      const at = Date.now();
+      metaCache.set(key, { rows, at });
+      metaCooldown.delete(key);
+      await writePersistedMetaCache(key, {
+        rows, fetched_at: new Date(at).toISOString(),
+        cooldown_until: null, cooldown_strikes: 0, last_error: null,
+      });
+      return { rows, stale: false, error: null, fetchedAt: new Date(at).toISOString() };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Erro no Meta";
+      if (isMetaRateLimit(msg)) {
+        const strikes = Math.max(coolMem?.strikes ?? 0, persisted?.strikes ?? 0) + 1;
+        const wait = Math.min(META_BACKOFF_BASE_MS * 2 ** (strikes - 1), META_BACKOFF_MAX_MS);
+        const until = Date.now() + wait;
+        metaCooldown.set(key, { until, strikes, error: msg });
+        await writePersistedMetaCache(key, {
+          cooldown_until: new Date(until).toISOString(), cooldown_strikes: strikes, last_error: msg,
+        });
+      }
+      if (lastGood) {
+        return { rows: lastGood.rows, stale: true, error: msg, fetchedAt: new Date(lastGood.at).toISOString() };
+      }
+      throw e;
+    } finally {
+      metaInFlight.delete(key);
+    }
+  })();
+  metaInFlight.set(key, run);
+  return run;
 }
 
 export async function fetchMetaRows(level: MetaLevel, period: string, accountIds: string[], from?: string|null, to?: string|null): Promise<InsightRow[]> {

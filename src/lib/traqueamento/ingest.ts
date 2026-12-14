@@ -30,8 +30,8 @@ export async function ingestSaleEvent(
     webhook_id: event.webhook_id ?? null, src: event.src ?? null,
   };
   let { error } = await admin.from("hotmart_events").insert(row);
-  if (error && /payment_type|country|platform|webhook_id|src/.test(error.message)) {
-    const { payment_type: _p, country: _c, platform: _pl, webhook_id: _w, src: _s, ...rest } = row;
+  if (error && /payment_type|country|platform|webhook_id|src|gross_value|gross_currency/.test(error.message)) {
+    const { payment_type: _p, country: _c, platform: _pl, webhook_id: _w, src: _s, gross_value: _g, gross_currency: _gc, ...rest } = row;
     ({ error } = await admin.from("hotmart_events").insert(rest));
   }
   if (error) {

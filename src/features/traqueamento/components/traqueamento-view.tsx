@@ -50,7 +50,7 @@ interface EventRow {
 }
 interface ProductAgg { product: string; kind: ProductKind; sales: number; revenueUsd: number }
 interface DataPayload {
-  ok: boolean; source: string; metaError?: string | null; metaStale?: boolean; metaFetchedAt?: string | null; linkedAccounts?: {id:string;name:string}[]; linkedCampaigns?: {id:string;accountId:string;name:string}[]; tokenConfigured: boolean; configTablesReady: boolean;
+  ok: boolean; source: string; metaError?: string | null; metaStale?: boolean; metaFetchedAt?: string | null; linkedAccounts?: {id:string;name:string}[]; linkedCampaigns?: {id:string;accountId:string;name:string}[]; unlinkedSpend?: number; unlinkedCampaigns?: string[]; tokenConfigured: boolean; configTablesReady: boolean;
   taxRate: number; usdBrl: number; from: string; to: string;
   totals: {
     revenueUsd: number; revenueBrl: number; sales: number; spend: number; tax: number;
@@ -362,7 +362,9 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
       if (!res.ok || !json.ok) throw new Error(json.error ?? "Erro ao carregar Meta");
       setRows(json.rows ?? []); setSource(json.source);
       setTokenConfigured(Boolean(json.tokenConfigured));
-      if (json.metaError) toast.error(`Meta: ${json.metaError}. Mostrando dados gravados.`);
+      if (json.metaError) toast.error(/\(#80004|\(#17\)|\(#4\)|too many calls|rate.?limit|request limit reached/i.test(json.metaError)
+        ? "Meta limitou as consultas por alguns minutos. Mostrando os últimos números bons — volta sozinho."
+        : `Meta: ${json.metaError}. Mostrando dados gravados.`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Erro ao carregar Meta");
     } finally { setMetaLoading(false); }
@@ -790,14 +792,31 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
             ))}
           </Card>
         )}
-        {data.metaError && (
-          <div role="alert" className="rounded-xl border border-red-500/50 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">
-            <strong>Meta Ads: {data.metaError}</strong>
-            {data.metaStale
-              ? ` Mostrando os últimos números bons do Meta${data.metaFetchedAt ? ` (de ${new Date(data.metaFetchedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })})` : ""} — gasto, cliques e visitas não foram zerados.`
-              : " Gasto, cliques e visitas do Meta podem estar incompletos neste momento."}
+        {(data.unlinkedSpend ?? 0) > 0 && (
+          <div role="alert" className="rounded-xl border border-amber-500/50 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300">
+            <strong>Gasto fora deste dashboard: {brl(data.unlinkedSpend ?? 0)}</strong>
+            {` em campanhas da conta não vinculadas aqui${data.unlinkedCampaigns?.length ? ` (${data.unlinkedCampaigns.join(", ")})` : ""}. O gasto acima soma só as campanhas vinculadas; no Gerenciador, a conta toda inclui esse valor.`}
           </div>
         )}
+        {data.metaError && (() => {
+          const rateLimited = /\(#80004|\(#17\)|\(#4\)|too many calls|rate.?limit|request limit reached/i.test(data.metaError);
+          const since = data.metaFetchedAt ? ` (de ${new Date(data.metaFetchedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })})` : "";
+          return (
+            <div role="alert" className={`rounded-xl border p-3 text-sm ${rateLimited ? "border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300" : "border-red-500/50 bg-red-500/10 text-red-700 dark:text-red-300"}`}>
+              {rateLimited ? (
+                <><strong>Meta limitou as consultas por alguns minutos.</strong>
+                {data.metaStale
+                  ? ` Mostrando os últimos números bons${since} — gasto, cliques e visitas não foram zerados. Volta sozinho, sem precisar fazer nada.`
+                  : " Os números do Meta voltam sozinhos em alguns minutos, sem precisar fazer nada."}</>
+              ) : (
+                <><strong>Meta Ads: {data.metaError}</strong>
+                {data.metaStale
+                  ? ` Mostrando os últimos números bons do Meta${since} — gasto, cliques e visitas não foram zerados.`
+                  : " Gasto, cliques e visitas do Meta podem estar incompletos neste momento."}</>
+              )}
+            </div>
+          );
+        })()}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {cards.map((c, i) => (
             <Card key={`${c.key}-${selectedKeys.indexOf(c.key)}`} data-card-key={c.key}

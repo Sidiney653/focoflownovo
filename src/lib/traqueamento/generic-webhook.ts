@@ -80,7 +80,7 @@ export function parseGenericWebhook(platform: string, body: unknown): HotmartEve
     product_id: str(deep(data, ["product.id", "product_id", "item.id"]), 40),
     product_name: str(deep(data, ["product.name", "product_name", "product.title", "item.name", "name"]), 200),
     status: str(deep(data, ["status", "order.status"]), 40)?.toUpperCase() ?? null,
-    value, currency: currency.length === 3 ? currency : "BRL",
+    value, currency: currency.length === 3 ? currency : "BRL", gross_value: value, gross_currency: currency.length === 3 ? currency : "BRL",
     buyer_name: str(deep(data, ["buyer.name", "customer.name", "client.name", "name_customer"]), 160),
     buyer_email_masked: maskEmail(email),
     payment_type: str(deep(data, ["payment.type", "payment_method", "payment_type", "method"]), 40)?.toUpperCase() ?? null,

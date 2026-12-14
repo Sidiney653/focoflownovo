@@ -67,9 +67,9 @@ export async function POST(request: NextRequest) {
     workspace_id: workspace.id,
     ...event,
   });
-  if (insertError && /payment_type|country/.test(insertError.message)) {
+  if (insertError && /payment_type|country|gross_value|gross_currency/.test(insertError.message)) {
     // Migration 0022 ainda não rodada: grava sem as colunas novas.
-    const { payment_type: _p, country: _c, ...rest } = event;
+    const { payment_type: _p, country: _c, gross_value: _g, gross_currency: _gc, ...rest } = event;
     ({ error: insertError } = await admin.from("hotmart_events").insert({
       workspace_id: workspace.id,
       ...rest,
