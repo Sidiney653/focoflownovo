@@ -50,7 +50,7 @@ interface EventRow {
 }
 interface ProductAgg { product: string; kind: ProductKind; sales: number; revenueUsd: number }
 interface DataPayload {
-  ok: boolean; source: string; metaError?: string | null; linkedAccounts?: {id:string;name:string}[]; linkedCampaigns?: {id:string;accountId:string;name:string}[]; tokenConfigured: boolean; configTablesReady: boolean;
+  ok: boolean; source: string; metaError?: string | null; metaStale?: boolean; metaFetchedAt?: string | null; linkedAccounts?: {id:string;name:string}[]; linkedCampaigns?: {id:string;accountId:string;name:string}[]; tokenConfigured: boolean; configTablesReady: boolean;
   taxRate: number; usdBrl: number; from: string; to: string;
   totals: {
     revenueUsd: number; revenueBrl: number; sales: number; spend: number; tax: number;
@@ -789,6 +789,14 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
               </div>
             ))}
           </Card>
+        )}
+        {data.metaError && (
+          <div role="alert" className="rounded-xl border border-red-500/50 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">
+            <strong>Meta Ads: {data.metaError}</strong>
+            {data.metaStale
+              ? ` Mostrando os últimos números bons do Meta${data.metaFetchedAt ? ` (de ${new Date(data.metaFetchedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })})` : ""} — gasto, cliques e visitas não foram zerados.`
+              : " Gasto, cliques e visitas do Meta podem estar incompletos neste momento."}
+          </div>
         )}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {cards.map((c, i) => (

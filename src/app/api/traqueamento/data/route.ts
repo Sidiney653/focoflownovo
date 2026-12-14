@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { APPROVED_EVENTS, IC_EVENTS } from "@/lib/traqueamento/hotmart";
 import { classifyProduct, DASHBOARD_META_LINKS, FATIAS_PRESET } from "@/lib/traqueamento/preset";
-import { META_TAX_RATE, fetchMetaRows, metaToken } from "@/lib/traqueamento/meta";
+import { META_TAX_RATE, fetchMetaRowsWithMeta, metaToken } from "@/lib/traqueamento/meta";
 import { COTACAO_USD_BRL } from "@/lib/trafego/seed-mes-2026-12";
 
 export const dynamic = "force-dynamic";
@@ -99,6 +99,7 @@ export async function GET(request: NextRequest) {
   let trafficIc = traffic.reduce((a, t) => a + (Number(t.ic) || 0), 0);
   let metaPageViews: number | null = null;
   let source: "meta" | "fallback" = "fallback";
+  let metaStale = false; let metaFetchedAt: string | null = null;
   let metaError: string | null = metaToken() ? null : "META_ACCESS_TOKEN não configurado na Vercel";
   // Vínculo dashboard->campanhas: tabela 0029 se existir, senão preset.
   const link = DASHBOARD_META_LINKS[dashboard];
@@ -115,9 +116,15 @@ export async function GET(request: NextRequest) {
   if (metaToken()) {
     try {
       const accountIds = linkedAccounts.map((a) => a.id);
-      const all = await fetchMetaRows("campaign", period, accountIds, from, to);
+      const metaRes = await fetchMetaRowsWithMeta("campaign", period, accountIds, from, to);
+      metaStale = metaRes.stale; metaFetchedAt = metaRes.fetchedAt;
       const ids = new Set(linkedCampaigns.map((c) => c.id));
-      const rows = all.filter((r) => ids.has(r.id));
+      const rows = metaRes.rows.filter((r) => ids.has(r.id));
+      if (rows.length === 0) {
+        // Meta respondeu sem nenhuma campanha vinculada: NÃO zerar em
+        // silêncio — mantém fallback e mostra o problema na tela.
+        throw new Error(`Meta respondeu sem as campanhas vinculadas (${linkedCampaigns.map((c) => c.name).join(", ")}). Confira o vínculo em Integrações.`);
+      }
       spend = rows.reduce((a, r) => a + r.spend, 0);
       clicks = rows.reduce((a, r) => a + r.clicks, 0);
       impressions = rows.reduce((a, r) => a + (r.impressions || 0), 0);
@@ -125,7 +132,9 @@ export async function GET(request: NextRequest) {
       pageViews = rows.reduce((a, r) => a + r.pageViews, 0);
       metaPageViews = pageViews;
       trafficIc = 0;
-      source = "meta"; metaError = null;
+      source = "meta";
+      // Stale: mantém os últimos números bons e mostra o erro real.
+      metaError = metaRes.stale ? metaRes.error : null;
     } catch (e) { metaError = e instanceof Error ? e.message : "Erro no Meta"; }
   }
 
@@ -293,7 +302,7 @@ export async function GET(request: NextRequest) {
   const refundedUsd = evValueUsd(["PURCHASE_REFUNDED"]);
   const chargebackUsd = evValueUsd(["PURCHASE_CHARGEBACK"]);
   return NextResponse.json({
-    ok: true, period, dashboard, from, to, source, metaError,
+    ok: true, period, dashboard, from, to, source, metaError, metaStale, metaFetchedAt,
     linkedAccounts, linkedCampaigns,
     tokenConfigured: Boolean(metaToken()), configTablesReady,
     usdBrl: COTACAO_USD_BRL, taxRate,
