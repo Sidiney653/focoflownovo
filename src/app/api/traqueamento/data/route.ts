@@ -172,12 +172,13 @@ export async function GET(request: NextRequest) {
     supabase.from("tracking_pixel_events").select(cols, opts)
       .eq("workspace_id", workspaceId).in("pixel_id", pixelIds)
       .gte("created_at", `${from}T00:00:00-03:00`).lte("created_at", `${to}T23:59:59-03:00`);
-  const [{ data: pixelEvents }, pxPageViewRes, pxIcRes, pxViewContentRes, pxDailyRes] = await Promise.all([
+  const [{ data: pixelEvents }, pxPageViewRes, pxIcRes, pxViewContentRes, pxLeadRes, pxDailyRes] = await Promise.all([
     pxBase("id,pixel_id,event_name,event_id,status,detail,url,value,currency,created_at")
       .order("created_at", { ascending: false }).limit(300),
     pxBase("id", { count: "exact", head: true }).eq("event_name", "PageView"),
     pxBase("id", { count: "exact", head: true }).eq("event_name", "InitiateCheckout"),
     pxBase("id", { count: "exact", head: true }).eq("event_name", "ViewContent"),
+    pxBase("id", { count: "exact", head: true }).eq("event_name", "Lead"),
     pxBase("event_name,created_at").in("event_name", ["PageView", "InitiateCheckout"]).limit(10000),
   ]);
   // Sem duplicar: visita/IC do Resumo = MAIOR entre Meta (landing page
@@ -230,6 +231,13 @@ export async function GET(request: NextRequest) {
     bySource.set(srcName, src);
   }
 
+  const bySrc = agg((e) => (e as Record<string,unknown>).sck as string || "Sem src");
+  const byPlacement = agg((e) => (e as Record<string,unknown>).utm_content as string || "Sem posicionamento");
+  const evValueUsd = (types: string[]) => events.filter((e) => types.includes(e.event_type))
+    .reduce((a, e) => a + (e.currency === "USD" ? Number(e.value) || 0 : (Number(e.value) || 0) / COTACAO_USD_BRL), 0);
+  const grossUsd = Math.max(revenueUsd, evValueUsd(["PURCHASE_APPROVED", "PURCHASE_COMPLETE"]));
+  const refundedUsd = evValueUsd(["PURCHASE_REFUNDED"]);
+  const chargebackUsd = evValueUsd(["PURCHASE_CHARGEBACK"]);
   return NextResponse.json({
     ok: true, period, dashboard, from, to, source, metaError,
     linkedAccounts, linkedCampaigns,
@@ -237,7 +245,8 @@ export async function GET(request: NextRequest) {
     usdBrl: COTACAO_USD_BRL, taxRate,
     totals: {
       revenueUsd, revenueBrl, sales: salesCount, spend, tax, clicks, impressions, reach, pageViews, ic,
-      viewContent: pxViewContentRes.count ?? 0,
+      viewContent: pxViewContentRes.count ?? 0, leads: pxLeadRes.count ?? 0,
+      grossUsd, refundedUsd, chargebackUsd,
       pixelPageViews: pxPageViewRes.count ?? 0, pixelIc: pxIcRes.count ?? 0,
       pending, refunded, chargebacks, cancelled, approvedEvents,
       extraFees, productCosts, expenses: expensesTotal, profit,
@@ -253,7 +262,7 @@ export async function GET(request: NextRequest) {
     bumps: [...byProduct.values()].filter((p) => p.kind === "order_bump"),
     upsell: [...byProduct.values()].filter((p) => p.kind === "upsell_downsell"),
     bySource: [...bySource.values()].sort((a, b) => b.revenueUsd - a.revenueUsd),
-    byPayment, byCountry, byWeekday, pixelEvents: pixelEvents ?? [],
+    byPayment, byCountry, byWeekday, bySrc, byPlacement, pixelEvents: pixelEvents ?? [],
     byHour,
     daily: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)),
     events: events.slice(0, 500),
