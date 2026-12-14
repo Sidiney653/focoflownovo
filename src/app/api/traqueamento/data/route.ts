@@ -101,7 +101,7 @@ export async function GET(request: NextRequest) {
   let clicks = traffic.reduce((a, t) => a + (Number(t.clicks) || 0), 0);
   let impressions = 0; let reach = 0;
   let pageViews = traffic.reduce((a, t) => a + (Number(t.page_views) || 0), 0);
-  let trafficIc = traffic.reduce((a, t) => a + (Number(t.ic) || 0), 0);
+  const trafficIc = traffic.reduce((a, t) => a + (Number(t.ic) || 0), 0);
   let metaPageViews: number | null = null;
   let source: "meta" | "fallback" = "fallback";
   let metaStale = false; let metaFetchedAt: string | null = null;
@@ -126,7 +126,7 @@ export async function GET(request: NextRequest) {
       const accountIds = linkedAccounts.map((a) => a.id);
       const metaRes = await fetchMetaRowsWithMeta("campaign", period, accountIds, from, to);
       metaStale = metaRes.stale; metaFetchedAt = metaRes.fetchedAt;
-      const accountIdSet = new Set(accountIds);
+      const accountIdSet = new Set<string>(accountIds);
       const rows = metaRes.rows.filter((r) => accountIdSet.has(r.accountId));
       unlinkedSpend = 0; unlinkedCampaigns = [];
       linkedCampaigns = rows.filter((r) => r.spend > 0 || r.clicks > 0)
