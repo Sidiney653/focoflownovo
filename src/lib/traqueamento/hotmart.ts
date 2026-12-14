@@ -16,6 +16,8 @@ export interface HotmartEventRow {
   currency: string | null;
   gross_value: number | null; // bruto: preço pago pelo comprador
   gross_currency: string | null;
+  revenue_brl: number | null; // líquido real em BRL quando a Hotmart informa
+  gross_brl: number | null;
   buyer_name: string | null;
   buyer_email_masked: string | null;
   payment_type: string | null;
@@ -101,6 +103,13 @@ export function parseHotmartWebhook(body: unknown): HotmartEventRow | null {
   const currency = (str(producer?.currency_value, 3) ?? str(price.currency_value, 3) ?? str(price.currency, 3))?.toUpperCase() ?? null;
   const grossValue = num(price.value);
   const grossCurrency = (str(price.currency_value, 3) ?? str(price.currency, 3))?.toUpperCase() ?? null;
+  // BRL real: só quando a própria Hotmart informa valor em reais
+  // (comissão do produtor em BRL ou campo convertido explícito).
+  const producerBrl = commissions.map(obj).find((c) =>
+    str(c.source)?.toUpperCase() === "PRODUCER" && str(c.currency_value, 3)?.toUpperCase() === "BRL");
+  const revenueBrl = currency === "BRL" ? value : num(producerBrl?.value)
+    ?? num(purchase.converted_value) ?? num(price.converted_value) ?? null;
+  const grossBrl = grossCurrency === "BRL" ? grossValue : null;
 
   const sck = str(tracking.source_sck, 500) ?? str(purchase.sck, 500);
   const source = str(tracking.source, 500) ?? str(purchase.source, 500);
@@ -120,6 +129,8 @@ export function parseHotmartWebhook(body: unknown): HotmartEventRow | null {
     currency: currency && currency.length === 3 ? currency : null,
     gross_value: grossValue,
     gross_currency: grossCurrency && grossCurrency.length === 3 ? grossCurrency : null,
+    revenue_brl: revenueBrl,
+    gross_brl: grossBrl,
     buyer_name: str(buyer.name, 160),
     buyer_email_masked: maskEmail(str(buyer.email)),
     payment_type: str(payment.type, 40)?.toUpperCase() ?? str(purchase.payment_type, 40)?.toUpperCase() ?? null,

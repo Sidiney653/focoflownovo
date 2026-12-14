@@ -58,7 +58,7 @@ interface DataPayload {
     chargebacks: number; cancelled: number; approvedEvents: number; extraFees: number;
     impressions?: number; reach?: number; viewContent?: number; pixelPageViews?: number; pixelIc?: number;
     leads?: number; grossUsd?: number; refundedUsd?: number; chargebackUsd?: number;
-    metaPageViews?: number | null; pageViewsSource?: string; icSource?: string; initiatedOrders?: number;
+    metaPageViews?: number | null; pageViewsSource?: string; icSource?: string; initiatedOrders?: number; revenueBrlSource?: string;
     productCosts: number; expenses: number; profit: number; roas: number; roi: number;
     margin: number; cpa: number | null; ticketUsd: number | null; approvalRate: number | null;
   };
@@ -508,7 +508,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
     const intLocale = (n: number) => Math.round(n).toLocaleString("pt-BR");
     interface ResumoCard { key: string; label: string; group: string; value: number; format: (n: number) => string; sub: string; kind?: "metric" | "widget" }
     const ALL_CARDS: ResumoCard[] = [
-      { key: "faturamento", label: "Faturamento líquido", group: "Financeiro", value: t.revenueUsd, format: (n) => usd(n), sub: `\u2248 ${brl(t.revenueBrl)}` },
+      { key: "faturamento", label: "Faturamento líquido", group: "Financeiro", value: t.revenueUsd, format: (n) => usd(n), sub: t.revenueBrlSource === "brl_real_por_venda" ? brl(t.revenueBrl) + " (R$ real por venda)" : `\u2248 ${brl(t.revenueBrl)}` },
       { key: "faturamentoBrl", label: "Faturamento (R$)", group: "Financeiro", value: t.revenueBrl, format: brl, sub: usd(t.revenueUsd) },
       { key: "gasto", label: "Gastos com anúncios", group: "Financeiro", value: t.spend, format: brl, sub: `+ imposto ${brl(t.tax)}` },
       { key: "imposto", label: "Imposto Meta", group: "Financeiro", value: t.tax, format: brl, sub: `${num2(taxRate * 100)}% do gasto` },
@@ -1612,8 +1612,40 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
   }
 
   // ---------- Integrações ----------
+  const [importMsg, setImportMsg] = useState<string | null>(null);
+  async function importHotmartCsv(file: File) {
+    setImportMsg("Importando histórico da Hotmart…");
+    try {
+      const csv = await file.text();
+      const res = await fetch("/api/traqueamento/importar-hotmart", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ csv }),
+      });
+      const json = await res.json().catch(() => ({})) as Record<string, unknown>;
+      if (!res.ok || !json.ok) throw new Error(String(json.error ?? "Falha na importação."));
+      setImportMsg(`Histórico importado: ${json.imported} pedido(s) novo(s), ${json.duplicates} já existiam (BRL real completado), ${json.ignored} linha(s) ignorada(s). IC e faturamento líquido atualizados.`);
+      loadData();
+    } catch (e) {
+      setImportMsg(e instanceof Error ? e.message : "Falha na importação.");
+    }
+  }
   function renderIntegracoes() {
-    return <Integracoes tokenConfigured={tokenConfigured} />;
+    return (<div className="space-y-4">
+      <div className="rounded-2xl border p-4">
+        <h3 className="font-semibold">Importar histórico da Hotmart (CSV)</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Na Hotmart: Relatórios de vendas → exportar CSV (inclua pendentes e cancelados, período máximo).
+          Isso fecha o IC antigo e o faturamento líquido em R$ real por venda, igual à Utmify. Reimportar não duplica.
+        </p>
+        <label className="mt-3 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">
+          Escolher CSV da Hotmart
+          <input type="file" accept=".csv,text/csv" className="hidden"
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) void importHotmartCsv(f); e.target.value = ""; }} />
+        </label>
+        {importMsg && <p className="mt-2 text-sm">{importMsg}</p>}
+      </div>
+      <Integracoes tokenConfigured={tokenConfigured} />
+    </div>);
   }
 
   return (

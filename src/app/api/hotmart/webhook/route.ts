@@ -67,9 +67,9 @@ export async function POST(request: NextRequest) {
     workspace_id: workspace.id,
     ...event,
   });
-  if (insertError && /payment_type|country|gross_value|gross_currency/.test(insertError.message)) {
+  if (insertError && /payment_type|country|gross_value|gross_currency|revenue_brl|gross_brl/.test(insertError.message)) {
     // Migration 0022 ainda não rodada: grava sem as colunas novas.
-    const { payment_type: _p, country: _c, gross_value: _g, gross_currency: _gc, ...rest } = event;
+    const { payment_type: _p, country: _c, gross_value: _g, gross_currency: _gc, revenue_brl: _rb, gross_brl: _gb, ...rest } = event;
     ({ error: insertError } = await admin.from("hotmart_events").insert({
       workspace_id: workspace.id,
       ...rest,
@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
       .format(event.event_at ? new Date(event.event_at) : new Date());
     const usd = event.currency === "USD" ? (event.value ?? 0) : 0;
     const { data: existing } = await admin.from("hotmart_sales")
-      .select("sales_count,revenue_usd")
+      .select("sales_count,revenue_usd,revenue_brl")
       .eq("workspace_id", workspace.id).eq("sale_date", saleDate).eq("product", event.product_name)
       .maybeSingle();
     const delta = isApproved ? 1 : -1;
@@ -101,6 +101,8 @@ export async function POST(request: NextRequest) {
       product: event.product_name,
       sales_count: Math.max(0, (existing?.sales_count ?? 0) + delta),
       revenue_usd: Math.max(0, Math.round(((existing?.revenue_usd ?? 0) + delta * usd) * 100) / 100),
+      revenue_brl: event.revenue_brl != null || existing?.revenue_brl != null
+        ? Math.max(0, Math.round(((existing?.revenue_brl ?? 0) + delta * (event.revenue_brl ?? 0)) * 100) / 100) : null,
       source: "hotmart",
       notes: "Webhook Hotmart (traqueamento)",
     }, { onConflict: "workspace_id,sale_date,product" });
@@ -115,7 +117,7 @@ export async function POST(request: NextRequest) {
     // Formato pedido: só "Venda Aprovada!" + valor em R$ (converte USD
     // pela cotação rotulada COTACAO_USD_BRL). Sem produto, sem US$.
     const value = event.value ?? 0;
-    const brl = event.currency === "USD" ? value * COTACAO_USD_BRL : value;
+    const brl = event.revenue_brl ?? (event.currency === "USD" ? value * COTACAO_USD_BRL : value);
     await sendPushToWorkspace(admin, workspace.id, {
       title: "Venda Aprovada!",
       body: `Valor: R$ ${brl.toFixed(2).replace(".", ",")}`,

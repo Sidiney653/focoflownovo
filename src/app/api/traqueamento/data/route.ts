@@ -74,12 +74,12 @@ export async function GET(request: NextRequest) {
       .order("created_at", { ascending: false }).limit(3000);
   const EVENT_COLS = "id,event_type,transaction,product_name,status,value,currency,buyer_name,buyer_email_masked,utm_source,utm_medium,utm_campaign,utm_content,utm_term,sck,event_at,created_at,payment_type,country";
   const [salesRes, trafficRes, eventsResRaw, feesRes, expensesRes] = await Promise.all([
-    supabase.from("hotmart_sales").select("sale_date,product,sales_count,revenue_usd")
+    supabase.from("hotmart_sales").select("sale_date,product,sales_count,revenue_usd,revenue_brl")
       .eq("workspace_id", workspaceId).gte("sale_date", from).lte("sale_date", to).limit(5000),
     supabase.from("traffic_reports")
       .select("report_date,product,campaign,spend,meta_tax,clicks,page_views,ctr,ic,purchases,revenue")
       .eq("workspace_id", workspaceId).gte("report_date", from).lte("report_date", to).limit(5000),
-    eventsQuery(`${EVENT_COLS},gross_value,gross_currency`),
+    eventsQuery(`${EVENT_COLS},gross_value,gross_currency,revenue_brl,gross_brl`),
     supabase.from("tracking_fees").select("*").eq("workspace_id", workspaceId).eq("active", true),
     supabase.from("tracking_expenses").select("*").eq("workspace_id", workspaceId)
       .gte("expense_date", from).lte("expense_date", to),
@@ -87,10 +87,14 @@ export async function GET(request: NextRequest) {
 
   // Migration 0033 pendente: gross_value ainda não existe, relê sem ela.
   const eventsRes = eventsResRaw.error ? await eventsQuery(EVENT_COLS) : eventsResRaw;
-  const sales = (salesRes.data ?? []).filter((s) => inPreset(s.product));
+  const salesRaw = salesRes.error
+    ? (await supabase.from("hotmart_sales").select("sale_date,product,sales_count,revenue_usd")
+        .eq("workspace_id", workspaceId).gte("sale_date", from).lte("sale_date", to).limit(5000)).data ?? []
+    : salesRes.data ?? [];
+  const sales = salesRaw.filter((s) => inPreset(s.product));
   const traffic = (trafficRes.data ?? []).filter((t) =>
     dashboard === "principal" || t.product === "Rebanadas de Pastel PRO" || inPreset(t.product));
-  type EventRow = { id: string; event_type: string; transaction: string | null; product_name: string | null; status: string | null; value: number | null; currency: string | null; buyer_name: string | null; buyer_email_masked: string | null; utm_source: string | null; utm_medium: string | null; utm_campaign: string | null; utm_content: string | null; utm_term: string | null; sck: string | null; event_at: string | null; created_at: string; payment_type: string | null; country: string | null; gross_value?: number | null; gross_currency?: string | null };
+  type EventRow = { id: string; event_type: string; transaction: string | null; product_name: string | null; status: string | null; value: number | null; currency: string | null; buyer_name: string | null; buyer_email_masked: string | null; utm_source: string | null; utm_medium: string | null; utm_campaign: string | null; utm_content: string | null; utm_term: string | null; sck: string | null; event_at: string | null; created_at: string; payment_type: string | null; country: string | null; gross_value?: number | null; gross_currency?: string | null; revenue_brl?: number | null; gross_brl?: number | null };
   const events = ((eventsRes.data ?? []) as unknown as EventRow[]).filter((e) => inPreset(e.product_name));
   const fees = feesRes.error ? [] : feesRes.data ?? [];
   const expenses = expensesRes.error ? [] : expensesRes.data ?? [];
@@ -148,7 +152,29 @@ export async function GET(request: NextRequest) {
 
   const revenueUsd = sales.reduce((a, s) => a + (Number(s.revenue_usd) || 0), 0);
   const salesCount = sales.reduce((a, s) => a + (Number(s.sales_count) || 0), 0);
-  const revenueBrl = revenueUsd * COTACAO_USD_BRL;
+  // Líquido em R$ igual Utmify: BRL REAL por venda (cotação do dia),
+  // nunca câmbio fixo quando há dado real. Prioridade: eventos
+  // aprovados importados/webhook cobrindo as vendas do período >
+  // agregado diário com revenue_brl > estimativa rotulada.
+  const approvedTxBrl = new Map<string, number>();
+  for (const e of events) {
+    if (e.event_type !== "PURCHASE_APPROVED" || !e.transaction || e.revenue_brl == null) continue;
+    approvedTxBrl.set(e.transaction, Math.max(approvedTxBrl.get(e.transaction) ?? 0, Number(e.revenue_brl) || 0));
+  }
+  const salesBrlRows = sales.filter((s) => (s as { revenue_brl?: number | null }).revenue_brl != null);
+  const salesBrlReal = salesBrlRows.reduce((a, s) => a + (Number((s as { revenue_brl?: number }).revenue_brl) || 0), 0);
+  const salesBrlUsdCovered = salesBrlRows.reduce((a, s) => a + (Number(s.revenue_usd) || 0), 0);
+  let revenueBrl: number; let revenueBrlSource: string;
+  if (salesCount > 0 && approvedTxBrl.size >= salesCount) {
+    revenueBrl = [...approvedTxBrl.values()].reduce((a, v) => a + v, 0);
+    revenueBrlSource = "brl_real_por_venda";
+  } else if (salesBrlRows.length > 0) {
+    revenueBrl = salesBrlReal + Math.max(0, revenueUsd - salesBrlUsdCovered) * COTACAO_USD_BRL;
+    revenueBrlSource = salesBrlRows.length === sales.length ? "brl_real_por_venda" : "brl_real_parcial";
+  } else {
+    revenueBrl = revenueUsd * COTACAO_USD_BRL;
+    revenueBrlSource = "estimativa_cotacao_fixa";
+  }
 
   const byProduct = new Map<string, { product: string; kind: string; sales: number; revenueUsd: number }>();
   for (const s of sales) {
@@ -329,7 +355,7 @@ export async function GET(request: NextRequest) {
       viewContent: pxViewContentRes.count ?? 0, leads: pxLeadRes.count ?? 0,
       grossUsd, refundedUsd, chargebackUsd,
       pixelPageViews, pixelIc, metaPageViews, pageViewsSource,
-      icSource: "hotmart", initiatedOrders,
+      icSource: "hotmart", initiatedOrders, revenueBrlSource,
       pending, refunded, chargebacks, cancelled, approvedEvents,
       extraFees, productCosts, expenses: expensesTotal, profit,
       roas: spend > 0 ? revenueBrl / spend : 0,
