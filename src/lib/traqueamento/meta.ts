@@ -58,10 +58,16 @@ export async function graphGet(path: string, params: Record<string, string>): Pr
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
     const err = (json.error ?? {}) as Record<string, unknown>;
-    throw new Error(typeof err.message === "string" ? err.message : `Meta API ${res.status}`);
+    const code = err.code != null ? ` (#${String(err.code)}${err.error_subcode != null ? `/${String(err.error_subcode)}` : ""})` : "";
+    throw new Error(`${typeof err.message === "string" ? err.message : `Meta API ${res.status}`}${code}`);
   }
   return json;
 }
+
+// Só vale repetir sem os campos de vídeo quando o erro é de campo
+// inválido. Em rate limit/token, repetir na hora só piora o bloqueio.
+const isFieldError = (e: unknown) =>
+  e instanceof Error && /\(#100\)|unknown field|invalid.*field|field.*does not exist/i.test(e.message);
 
 export async function graphPostStatus(id: string, status: "ACTIVE" | "PAUSED"): Promise<void> {
   const token = metaToken();
@@ -127,7 +133,7 @@ export function timeRangeParam(period: string, from?: string|null, to?: string|n
 }
 
 /** Insights + status de um nível, nas contas pedidas. */
-export async function fetchMetaRows(level: MetaLevel, period: string, accountIds: string[], from?: string|null, to?: string|null): Promise<InsightRow[]> {
+async function fetchMetaRowsLive(level: MetaLevel, period: string, accountIds: string[], from?: string|null, to?: string|null): Promise<InsightRow[]> {
   const rows: InsightRow[] = [];
   // Contas ilimitadas: qualquer conta que o token enxerga (nova BM/conta
   // aparece em Integrações > Anúncios e entra ao marcar o checkbox).
@@ -144,7 +150,10 @@ export async function fetchMetaRows(level: MetaLevel, period: string, accountIds
     ].join(",");
     let insights: Record<string,unknown>;
     try { insights = await graphGet(`${act}/insights`, { level, fields, ...timeRangeParam(period,from,to), limit: "500" }); }
-    catch { insights = await graphGet(`${act}/insights`, { level, fields: fields.split(",").filter(f=>!f.startsWith("video_")).join(","), ...timeRangeParam(period,from,to), limit: "500" }); }
+    catch (e) {
+      if (!isFieldError(e)) throw e;
+      insights = await graphGet(`${act}/insights`, { level, fields: fields.split(",").filter(f=>!f.startsWith("video_")).join(","), ...timeRangeParam(period,from,to), limit: "500" });
+    }
     const data = Array.isArray(insights.data) ? (insights.data as Record<string, unknown>[]) : [];
 
     // Status real dos objetos (insights não traz status).
@@ -157,7 +166,10 @@ export async function fetchMetaRows(level: MetaLevel, period: string, accountIds
         : "id,name,status,effective_status,campaign_id,adset_id,created_time";
       let objs: Record<string,unknown>;
       try { objs = await graphGet(`${act}/${edge}`, { fields: objFields, limit: "500" }); }
-      catch { objs = await graphGet(`${act}/${edge}`, { fields: "id,name,status,effective_status,daily_budget,lifetime_budget,created_time", limit: "500" }); }
+      catch (e) {
+        if (!isFieldError(e)) throw e;
+        objs = await graphGet(`${act}/${edge}`, { fields: "id,name,status,effective_status,daily_budget,lifetime_budget,created_time", limit: "500" });
+      }
       for (const o of (Array.isArray(objs.data) ? objs.data : []) as Record<string, unknown>[]) {
         const db = num(o.daily_budget);
         statusById.set(String(o.id), { name:String(o.name??""), status:String(o.status??""), effective:String(o.effective_status??""),
@@ -252,4 +264,39 @@ export function blank(id: string, name: string, accountName: string, product: st
     videoP50: 0, videoP75: 0, videoP100: 0, leads: 0, conversations: 0, fbSales: 0, rejected: 0,
     createdTime: null, bidCap: null, spendLimit: null,
   };
+}
+
+// Cache em memória: o Resumo atualiza a cada 5s (tempo real), mas o Meta
+// NÃO pode ser chamado a cada poll — isso estoura o rate limit e o
+// Resumo caía para fallback zerado. 60s de cache por consulta; se o Meta
+// falhar (rate limit/token), devolve o último dado bom (stale) com o erro
+// real junto, em vez de zerar gasto/cliques/visitas em silêncio.
+const META_CACHE_TTL_MS = 60_000;
+const META_STALE_MAX_MS = 6 * 60 * 60_000;
+const metaCache = new Map<string, { rows: InsightRow[]; at: number }>();
+
+export interface MetaRowsResult { rows: InsightRow[]; stale: boolean; error: string | null; fetchedAt: string }
+
+export async function fetchMetaRowsWithMeta(level: MetaLevel, period: string, accountIds: string[], from?: string|null, to?: string|null): Promise<MetaRowsResult> {
+  const range = timeRangeParam(period, from, to).time_range;
+  const key = [level, range, [...accountIds].sort().join(",")].join("|");
+  const hit = metaCache.get(key);
+  if (hit && Date.now() - hit.at < META_CACHE_TTL_MS) {
+    return { rows: hit.rows, stale: false, error: null, fetchedAt: new Date(hit.at).toISOString() };
+  }
+  try {
+    const rows = await fetchMetaRowsLive(level, period, accountIds, from, to);
+    metaCache.set(key, { rows, at: Date.now() });
+    return { rows, stale: false, error: null, fetchedAt: new Date().toISOString() };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Erro no Meta";
+    if (hit && Date.now() - hit.at < META_STALE_MAX_MS) {
+      return { rows: hit.rows, stale: true, error: msg, fetchedAt: new Date(hit.at).toISOString() };
+    }
+    throw e;
+  }
+}
+
+export async function fetchMetaRows(level: MetaLevel, period: string, accountIds: string[], from?: string|null, to?: string|null): Promise<InsightRow[]> {
+  return (await fetchMetaRowsWithMeta(level, period, accountIds, from, to)).rows;
 }
