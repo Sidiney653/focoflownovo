@@ -33,7 +33,7 @@ function periodRange(period: string): { from: string; to: string } {
   if (period === "7d") return { from: shift(today, -6), to: today };
   if (period === "30d") return { from: shift(today, -29), to: today };
   if (period === "maximo") return { from: "2020-01-01", to: today };
-  if (period === "esse_mes") return { from: today.slice(0,8)+"01", to: today };
+  if (period === "mes" || period === "esse_mes") return { from: today.slice(0,8)+"01", to: today };
   if (period === "mes_passado") { const first = today.slice(0,8)+"01"; const lastPrev = shift(first,-1); return { from: lastPrev.slice(0,8)+"01", to: lastPrev }; }
   return { from: today, to: today };
 }
@@ -50,7 +50,8 @@ export async function GET(request: NextRequest) {
 
   const q = request.nextUrl.searchParams;
   const level = (LEVELS.includes(q.get("level") as MetaLevel) ? q.get("level") : "campaign") as MetaLevel;
-  const period = ["hoje","ontem","7d","30d","maximo","esse_mes","mes_passado","personalizado"].includes(q.get("period") ?? "") ? q.get("period")! : "hoje";
+  const rawPeriod = q.get("period") ?? "";
+  const period = ["hoje","ontem","7d","30d","maximo","mes","esse_mes","mes_passado","personalizado"].includes(rawPeriod) ? (rawPeriod==="esse_mes"?"mes":rawPeriod) : "hoje";
   const accountsParam = q.get("accounts") ?? q.get("account") ?? "todas";
   let accountIds = accountsParam === "todas" ? META_ACCOUNTS.map((a) => a.id) : accountsParam.split(",").filter(Boolean);
   if (accountsParam === "todas") {
@@ -69,7 +70,7 @@ export async function GET(request: NextRequest) {
 
   if (metaToken()) {
     try {
-      rows = await fetchMetaRows(level, period, accountIds, customFrom, customTo);
+      rows = await fetchMetaRows(level, period, accountIds, from, to);
       source = "meta";
     } catch (e) {
       metaError = e instanceof Error ? e.message : "Erro no Meta";

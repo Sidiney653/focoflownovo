@@ -107,9 +107,23 @@ const PRESETS: Record<string, string> = {
   hoje: "today", ontem: "yesterday", "7d": "last_7d", "30d": "last_30d",
   maximo: "maximum", esse_mes: "this_month", mes_passado: "last_month",
 };
+export function periodRange(period: string): { from: string; to: string } {
+  const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" });
+  const today = fmt.format(new Date());
+  const shift = (base: string, days: number) => { const d = new Date(`${base}T12:00:00Z`); d.setUTCDate(d.getUTCDate()+days); return d.toISOString().slice(0,10); };
+  if (period==="ontem") { const y=shift(today,-1); return {from:y,to:y}; }
+  if (period==="7d") return {from:shift(today,-6),to:today};
+  if (period==="30d") return {from:shift(today,-29),to:today};
+  if (period==="mes"||period==="esse_mes") return {from:`${today.slice(0,8)}01`,to:today};
+  if (period==="mes_passado") { const first=`${today.slice(0,8)}01`; const last=shift(first,-1); return {from:`${last.slice(0,8)}01`,to:last}; }
+  if (period==="maximo") return {from:"2020-01-01",to:today};
+  return {from:today,to:today};
+}
 export function timeRangeParam(period: string, from?: string|null, to?: string|null): Record<string,string> {
-  if (period==="personalizado" && from && to) return { time_range: JSON.stringify({since:from.slice(0,10),until:to.slice(0,10)}) };
-  return { date_preset: PRESETS[period] ?? "today" };
+  // Sempre intervalo explícito igual ao dos cards/Hotmart/pixel:
+  // preset last_7d/last_30d do Meta exclui hoje e desencontra do Resumo.
+  const r = (from && to) ? {from:from.slice(0,10),to:to.slice(0,10)} : periodRange(period);
+  return { time_range: JSON.stringify({since:r.from,until:r.to}) };
 }
 
 /** Insights + status de um nível, nas contas pedidas. */

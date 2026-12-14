@@ -274,6 +274,8 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
   const [tab, setTab] = useState<Tab>("resumo");
   const [dashboard, setDashboard] = useState<"fatias" | "principal">("fatias");
   const [period, setPeriod] = useState("hoje");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
   const [data, setData] = useState<DataPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [liveIds, setLiveIds] = useState<Set<string>>(new Set());
@@ -320,7 +322,9 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
   const loadData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const res = await fetch(`/api/traqueamento/data?period=${period}&dashboard=${dashboard}`, { cache: "no-store" });
+      const qs = new URLSearchParams({ period, dashboard });
+      if (period === "personalizado" && customFrom && customTo) { qs.set("from", customFrom); qs.set("to", customTo); }
+      const res = await fetch(`/api/traqueamento/data?${qs}`, { cache: "no-store" });
       const json = await res.json();
       if (!res.ok || !json.ok) throw new Error(json.error ?? "Erro ao carregar");
       // Tempo real: detecta eventos novos (pixel + Hotmart), destaca e avisa.
@@ -345,13 +349,13 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
     } catch (e) {
       if (!silent) toast.error(e instanceof Error ? e.message : "Erro ao carregar o traqueamento");
     } finally { if (!silent) setLoading(false); }
-  }, [period, dashboard]);
+  }, [period, dashboard, customFrom, customTo]);
 
   const loadMeta = useCallback(async () => {
     setMetaLoading(true);
     try {
-      const metaPeriod = period === "mes" ? "30d" : period;
-      const params = new URLSearchParams({ level, period: metaPeriod, account, product, status: statusFilter, name });
+      const params = new URLSearchParams({ level, period, account, product, status: statusFilter, name });
+      if (period === "personalizado" && customFrom && customTo) { params.set("from", customFrom); params.set("to", customTo); }
       const res = await fetch(`/api/meta/insights?${params}`, { cache: "no-store" });
       const json = await res.json();
       if (!res.ok || !json.ok) throw new Error(json.error ?? "Erro ao carregar Meta");
@@ -361,7 +365,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Erro ao carregar Meta");
     } finally { setMetaLoading(false); }
-  }, [level, period, account, product, statusFilter, name]);
+  }, [level, period, account, product, statusFilter, name, customFrom, customTo]);
 
   const loadCrud = useCallback(async (table: string) => {
     const supabase = createClient();
@@ -919,7 +923,8 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
 
   // ---------- Meta ----------
   function renderMeta() {
-    return <MetaDashboard taxRate={taxRate} onToken={setTokenConfigured} />;
+    return <MetaDashboard taxRate={taxRate} onToken={setTokenConfigured} period={period} onPeriodChange={setPeriod}
+      customFrom={customFrom} customTo={customTo} onCustomChange={(f, t) => { setCustomFrom(f); setCustomTo(t); }} />;
   }
 
   // ---------- UTMs ----------
@@ -1594,8 +1599,14 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
         <select value={period} onChange={(e) => setPeriod(e.target.value)} className="rounded-xl border bg-background px-3 py-2 text-sm" aria-label="Período">
           <option value="hoje">Hoje</option><option value="ontem">Ontem</option>
           <option value="7d">Últimos 7 dias</option><option value="30d">Últimos 30 dias</option>
-          <option value="mes">Este mês</option>
+          <option value="mes">Este mês</option><option value="mes_passado">Mês passado</option>
+          <option value="maximo">Máximo</option><option value="personalizado">Personalizado</option>
         </select>
+        {period === "personalizado" && (<>
+          <input type="date" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} className="rounded-xl border bg-background px-2 py-2 text-sm" aria-label="De" />
+          <input type="date" value={customTo} onChange={(e) => setCustomTo(e.target.value)} className="rounded-xl border bg-background px-2 py-2 text-sm" aria-label="Até" />
+        </>)}
+        {data && <span className="text-xs text-muted-foreground">{data.from.split("-").reverse().join("/")} – {data.to.split("-").reverse().join("/")}</span>}
         <span className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
           <span className={`rounded-full px-2 py-0.5 font-semibold ${tokenConfigured ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"}`}>
             {tokenConfigured ? "Meta ao vivo" : "Hotmart ao vivo · Meta pendente"}

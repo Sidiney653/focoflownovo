@@ -46,7 +46,7 @@ const PRODUCTS = ["Rebanadas de Pastel PRO", "Mundo de las Cápsulas"];
 const PERIODS = [
   { key: "maximo", label: "Máximo" }, { key: "hoje", label: "Hoje" },
   { key: "ontem", label: "Ontem" }, { key: "7d", label: "Últimos 7 dias" },
-  { key: "esse_mes", label: "Esse mês" }, { key: "mes_passado", label: "Mês passado" },
+  { key: "30d", label: "Últimos 30 dias" }, { key: "mes", label: "Esse mês" }, { key: "mes_passado", label: "Mês passado" },
   { key: "personalizado", label: "Personalizado" },
 ];
 
@@ -146,7 +146,11 @@ function buildCols(): Col[] {
 const ALL_COLS = buildCols();
 const DEFAULT_COLS = ["orcamento", "gastos", "impressoes", "cpm", "frequencia", "cliques", "cpc", "ctr", "visitas", "cpv", "ic", "cpi", "vendas", "pendentes", "cpa", "faturamento", "lucro", "roi"];
 
-export function MetaDashboard({ taxRate, onToken }: { taxRate: number; onToken?: (v: boolean) => void }) {
+export function MetaDashboard({ taxRate, onToken, period: periodProp, onPeriodChange, customFrom: customFromProp, customTo: customToProp, onCustomChange }: {
+  taxRate: number; onToken?: (v: boolean) => void;
+  period?: string; onPeriodChange?: (p: string) => void;
+  customFrom?: string; customTo?: string; onCustomChange?: (f: string, t: string) => void;
+}) {
   const [level, setLevel] = useState<Level>("campaign");
   const [rows, setRows] = useState<MetaRow[]>([]);
   const [source, setSource] = useState("fallback");
@@ -158,9 +162,13 @@ export function MetaDashboard({ taxRate, onToken }: { taxRate: number; onToken?:
   const [statusFilter, setStatusFilter] = useState(() => {
     try { return localStorage.getItem("traq-status-padrao") || "qualquer"; } catch { return "qualquer"; }
   });
-  const [period, setPeriod] = useState("hoje");
-  const [customFrom, setCustomFrom] = useState("");
-  const [customTo, setCustomTo] = useState("");
+  // Período controlado pelo filtro do topo (mesmo p/ Resumo/funil/campanhas).
+  const period = periodProp ?? "hoje";
+  const setPeriod = (p: string) => onPeriodChange?.(p);
+  const customFrom = customFromProp ?? "";
+  const customTo = customToProp ?? "";
+  const setCustomFrom = (v: string) => onCustomChange?.(v, customTo);
+  const setCustomTo = (v: string) => onCustomChange?.(customFrom, v);
   const [accountsSel, setAccountsSel] = useState<string[]>(ACCOUNTS.map((a) => a.id));
   const [productsSel, setProductsSel] = useState<string[]>([...PRODUCTS]);
   const [selected, setSelected] = useState<Record<Level, string[]>>({ account: [], campaign: [], adset: [], ad: [] });
@@ -484,8 +492,8 @@ export function MetaDashboard({ taxRate, onToken }: { taxRate: number; onToken?:
             </select>
             {period === "personalizado" && (
               <div className="mt-2 space-y-2">
-                <input type="datetime-local" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} className={selectCls} aria-label="De" />
-                <input type="datetime-local" value={customTo} onChange={(e) => setCustomTo(e.target.value)} className={selectCls} aria-label="Até" />
+                <input type="date" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} className={selectCls} aria-label="De" />
+                <input type="date" value={customTo} onChange={(e) => setCustomTo(e.target.value)} className={selectCls} aria-label="Até" />
               </div>
             )}
           </div>

@@ -29,6 +29,8 @@ function range(period: string) {
   if (period === "7d") return { from: shift(today, -6), to: today };
   if (period === "30d") return { from: shift(today, -29), to: today };
   if (period === "mes") return { from: `${today.slice(0, 8)}01`, to: today };
+  if (period === "mes_passado") { const first = `${today.slice(0,8)}01`; const last = shift(first,-1); return { from: `${last.slice(0,8)}01`, to: last }; }
+  if (period === "maximo") return { from: "2020-01-01", to: today };
   return { from: today, to: today };
 }
 
@@ -43,9 +45,11 @@ export async function GET(request: NextRequest) {
   if (!workspaceId) return NextResponse.json({ ok: false, error: "Workspace não encontrado." }, { status: 404 });
 
   const q = request.nextUrl.searchParams;
-  const period = ["hoje", "ontem", "7d", "30d", "mes"].includes(q.get("period") ?? "") ? q.get("period")! : "hoje";
+  const period = ["hoje","ontem","7d","30d","mes","mes_passado","maximo","personalizado"].includes(q.get("period") ?? "") ? q.get("period")! : "hoje";
   const dashboard = q.get("dashboard") === "principal" ? "principal" : "fatias";
-  const { from, to } = range(period);
+  const customFrom = q.get("from")?.slice(0,10), customTo = q.get("to")?.slice(0,10);
+  const { from, to } = period === "personalizado" && customFrom && customTo && customFrom <= customTo
+    ? { from: customFrom, to: customTo } : range(period);
   const inPreset = (name: string | null) =>
     dashboard === "principal" || classifyProduct(name).presetName !== null;
 
@@ -93,10 +97,10 @@ export async function GET(request: NextRequest) {
   }));
   const linkedAccounts = [...new Map(linkedCampaigns.map((c) => [c.accountId,
     link.accounts.find((a) => a.id === c.accountId) ?? { id: c.accountId, name: `Conta ${c.accountId}` }])).values()];
-  if (metaToken() && ["hoje", "ontem", "7d", "30d", "mes"].includes(period)) {
+  if (metaToken()) {
     try {
       const accountIds = linkedAccounts.map((a) => a.id);
-      const all = await fetchMetaRows("campaign", period === "mes" ? "esse_mes" : period, accountIds);
+      const all = await fetchMetaRows("campaign", period, accountIds, from, to);
       const ids = new Set(linkedCampaigns.map((c) => c.id));
       const rows = all.filter((r) => ids.has(r.id));
       spend = rows.reduce((a, r) => a + r.spend, 0);

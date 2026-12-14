@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     try {
       const params: Record<string, string> = {
         fields: "spend,impressions,inline_link_clicks,inline_link_click_ctr,actions",
-        ...timeRangeParam(period === "personalizado" ? "7d" : period, q.get("from"), q.get("to")),
+        ...timeRangeParam(period, q.get("from"), q.get("to")),
         limit: "500",
       };
       if (granularity === "hora") params.breakdowns = "hourly_stats_aggregated_by_advertiser_time_zone";
