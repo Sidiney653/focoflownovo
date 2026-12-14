@@ -1,1 +1,243 @@
-aW1wb3J0IHsgTmV4dFJlc3BvbnNlLCB0eXBlIE5leHRSZXF1ZXN0IH0gZnJvbSAibmV4dC9zZXJ2ZXIiOwppbXBvcnQgeyBjcmVhdGVDbGllbnQgfSBmcm9tICJAL2xpYi9zdXBhYmFzZS9zZXJ2ZXIiOwppbXBvcnQgeyBBUFBST1ZFRF9FVkVOVFMsIElDX0VWRU5UUyB9IGZyb20gIkAvbGliL3RyYXF1ZWFtZW50by9ob3RtYXJ0IjsKaW1wb3J0IHsgY2xhc3NpZnlQcm9kdWN0LCBGQVRJQVNfUFJFU0VUIH0gZnJvbSAiQC9saWIvdHJhcXVlYW1lbnRvL3ByZXNldCI7CmltcG9ydCB7IE1FVEFfVEFYX1JBVEUsIGZldGNoTWV0YVJvd3MsIG1ldGFUb2tlbiB9IGZyb20gIkAvbGliL3RyYXF1ZWFtZW50by9tZXRhIjsKaW1wb3J0IHsgQ09UQUNBT19VU0RfQlJMIH0gZnJvbSAiQC9saWIvdHJhZmVnby9zZWVkLW1lcy0yMDI2LTEyIjsKCmV4cG9ydCBjb25zdCBkeW5hbWljID0gImZvcmNlLWR5bmFtaWMiOwpleHBvcnQgY29uc3QgbWF4RHVyYXRpb24gPSA2MDsKCi8qKgogKiBHRVQgL2FwaS90cmFxdWVhbWVudG8vZGF0YT9wZXJpb2Q9aG9qZXxvbnRlbXw3ZHwzMGR8bWVzJmRhc2hib2FyZD1mYXRpYXN8cHJpbmNpcGFsCiAqIEFncmVnYWRvcyBkbyBSZXN1bW8vVVRNcy9QZWRpZG9zL1JlbGF0w7NyaW9zL0V2ZW50b3MuCiAqIEZvbnRlcyByZWFpczogaG90bWFydF9zYWxlcyAoYWdyZWdhZG8gZGnDoXJpbywgaW5jbHVpIG9yZGVyIGJ1bXBzIGUKICogdXBzZWxsL2Rvd25zZWxsIGNvbW8gcHJvZHV0b3Mgc2VwYXJhZG9zKSwgaG90bWFydF9ldmVudHMgKHRlbXBvIHJlYWw6CiAqIElDL3BlbmRlbnRlL3JlZW1ib2xzby9jaGFyZ2ViYWNrL3BlZGlkb3MvVVRNcyksIHRyYWZmaWNfcmVwb3J0cwogKiAoZ2FzdG8gZ3JhdmFkbykgb3UgTWV0YSBhbyB2aXZvIHF1YW5kbyBow6EgdG9rZW4uIFNlbSBpbnZlbnRhciBuw7ptZXJvLgogKi8KCmZ1bmN0aW9uIHJhbmdlKHBlcmlvZDogc3RyaW5nKSB7CiAgY29uc3QgZm10ID0gbmV3IEludGwuRGF0ZVRpbWVGb3JtYXQoImVuLUNBIiwgeyB0aW1lWm9uZTogIkFtZXJpY2EvU2FvX1BhdWxvIiB9KTsKICBjb25zdCB0b2RheSA9IGZtdC5mb3JtYXQobmV3IERhdGUoKSk7CiAgY29uc3Qgc2hpZnQgPSAoYmFzZTogc3RyaW5nLCBkYXlzOiBudW1iZXIpID0+IHsKICAgIGNvbnN0IGQgPSBuZXcgRGF0ZShgJHtiYXNlfVQxMjowMDowMFpgKTsKICAgIGQuc2V0VVRDRGF0ZShkLmdldFVUQ0RhdGUoKSArIGRheXMpOwogICAgcmV0dXJuIGQudG9JU09TdHJpbmcoKS5zbGljZSgwLCAxMCk7CiAgfTsKICBpZiAocGVyaW9kID09PSAib250ZW0iKSB7IGNvbnN0IHkgPSBzaGlmdCh0b2RheSwgLTEpOyByZXR1cm4geyBmcm9tOiB5LCB0bzogeSB9OyB9CiAgaWYgKHBlcmlvZCA9PT0gIjdkIikgcmV0dXJuIHsgZnJvbTogc2hpZnQodG9kYXksIC02KSwgdG86IHRvZGF5IH07CiAgaWYgKHBlcmlvZCA9PT0gIjMwZCIpIHJldHVybiB7IGZyb206IHNoaWZ0KHRvZGF5LCAtMjkpLCB0bzogdG9kYXkgfTsKICBpZiAocGVyaW9kID09PSAibWVzIikgcmV0dXJuIHsgZnJvbTogYCR7dG9kYXkuc2xpY2UoMCwgOCl9MDFgLCB0bzogdG9kYXkgfTsKICByZXR1cm4geyBmcm9tOiB0b2RheSwgdG86IHRvZGF5IH07Cn0KCmV4cG9ydCBhc3luYyBmdW5jdGlvbiBHRVQocmVxdWVzdDogTmV4dFJlcXVlc3QpIHsKICBjb25zdCBzdXBhYmFzZSA9IGF3YWl0IGNyZWF0ZUNsaWVudCgpOwogIGNvbnN0IHsgZGF0YTogeyB1c2VyIH0gfSA9IGF3YWl0IHN1cGFiYXNlLmF1dGguZ2V0VXNlcigpOwogIGlmICghdXNlcikgcmV0dXJuIE5leHRSZXNwb25zZS5qc29uKHsgb2s6IGZhbHNlLCBlcnJvcjogIlNlbSBzZXNzw6NvLiIgfSwgeyBzdGF0dXM6IDQwMSB9KTsKICBjb25zdCB7IGRhdGE6IG1lbWJlcnNoaXAgfSA9IGF3YWl0IHN1cGFiYXNlLmZyb20oIndvcmtzcGFjZV9tZW1iZXJzIikKICAgIC5zZWxlY3QoIndvcmtzcGFjZV9pZCIpLmVxKCJ1c2VyX2lkIiwgdXNlci5pZCkuZXEoInN0YXR1cyIsICJhY3RpdmUiKQogICAgLm9yZGVyKCJjcmVhdGVkX2F0IikubGltaXQoMSkubWF5YmVTaW5nbGUoKTsKICBjb25zdCB3b3Jrc3BhY2VJZCA9IG1lbWJlcnNoaXA/LndvcmtzcGFjZV9pZCBhcyBzdHJpbmcgfCB1bmRlZmluZWQ7CiAgaWYgKCF3b3Jrc3BhY2VJZCkgcmV0dXJuIE5leHRSZXNwb25zZS5qc29uKHsgb2s6IGZhbHNlLCBlcnJvcjogIldvcmtzcGFjZSBuw6NvIGVuY29udHJhZG8uIiB9LCB7IHN0YXR1czogNDA0IH0pOwoKICBjb25zdCBxID0gcmVxdWVzdC5uZXh0VXJsLnNlYXJjaFBhcmFtczsKICBjb25zdCBwZXJpb2QgPSBbImhvamUiLCAib250ZW0iLCAiN2QiLCAiMzBkIiwgIm1lcyJdLmluY2x1ZGVzKHEuZ2V0KCJwZXJpb2QiKSA/PyAiIikgPyBxLmdldCgicGVyaW9kIikhIDogImhvamUiOwogIGNvbnN0IGRhc2hib2FyZCA9IHEuZ2V0KCJkYXNoYm9hcmQiKSA9PT0gInByaW5jaXBhbCIgPyAicHJpbmNpcGFsIiA6ICJmYXRpYXMiOwogIGNvbnN0IHsgZnJvbSwgdG8gfSA9IHJhbmdlKHBlcmlvZCk7CiAgY29uc3QgaW5QcmVzZXQgPSAobmFtZTogc3RyaW5nIHwgbnVsbCkgPT4KICAgIGRhc2hib2FyZCA9PT0gInByaW5jaXBhbCIgfHwgY2xhc3NpZnlQcm9kdWN0KG5hbWUpLnByZXNldE5hbWUgIT09IG51bGw7CgogIGNvbnN0IFtzYWxlc1JlcywgdHJhZmZpY1JlcywgZXZlbnRzUmVzLCBmZWVzUmVzLCBleHBlbnNlc1Jlc10gPSBhd2FpdCBQcm9taXNlLmFsbChbCiAgICBzdXBhYmFzZS5mcm9tKCJob3RtYXJ0X3NhbGVzIikuc2VsZWN0KCJzYWxlX2RhdGUscHJvZHVjdCxzYWxlc19jb3VudCxyZXZlbnVlX3VzZCIpCiAgICAgIC5lcSgid29ya3NwYWNlX2lkIiwgd29ya3NwYWNlSWQpLmd0ZSgic2FsZV9kYXRlIiwgZnJvbSkubHRlKCJzYWxlX2RhdGUiLCB0bykubGltaXQoNTAwMCksCiAgICBzdXBhYmFzZS5mcm9tKCJ0cmFmZmljX3JlcG9ydHMiKQogICAgICAuc2VsZWN0KCJyZXBvcnRfZGF0ZSxwcm9kdWN0LGNhbXBhaWduLHNwZW5kLG1ldGFfdGF4LGNsaWNrcyxwYWdlX3ZpZXdzLGN0cixpYyxwdXJjaGFzZXMscmV2ZW51ZSIpCiAgICAgIC5lcSgid29ya3NwYWNlX2lkIiwgd29ya3NwYWNlSWQpLmd0ZSgicmVwb3J0X2RhdGUiLCBmcm9tKS5sdGUoInJlcG9ydF9kYXRlIiwgdG8pLmxpbWl0KDUwMDApLAogICAgc3VwYWJhc2UuZnJvbSgiaG90bWFydF9ldmVudHMiKQogICAgICAuc2VsZWN0KCJpZCxldmVudF90eXBlLHRyYW5zYWN0aW9uLHByb2R1Y3RfbmFtZSxzdGF0dXMsdmFsdWUsY3VycmVuY3ksYnV5ZXJfbmFtZSxidXllcl9lbWFpbF9tYXNrZWQsdXRtX3NvdXJjZSx1dG1fbWVkaXVtLHV0bV9jYW1wYWlnbix1dG1fY29udGVudCx1dG1fdGVybSxzY2ssZXZlbnRfYXQsY3JlYXRlZF9hdCxwYXltZW50X3R5cGUsY291bnRyeSIpCiAgICAgIC5lcSgid29ya3NwYWNlX2lkIiwgd29ya3NwYWNlSWQpLmVxKCJpc190ZXN0IiwgZmFsc2UpCiAgICAgIC5ndGUoImNyZWF0ZWRfYXQiLCBgJHtmcm9tfVQwMDowMDowMC0wMzowMGApLmx0ZSgiY3JlYXRlZF9hdCIsIGAke3RvfVQyMzo1OTo1OS0wMzowMGApCiAgICAgIC5vcmRlcigiY3JlYXRlZF9hdCIsIHsgYXNjZW5kaW5nOiBmYWxzZSB9KS5saW1pdCgzMDAwKSwKICAgIHN1cGFiYXNlLmZyb20oInRyYWNraW5nX2ZlZXMiKS5zZWxlY3QoIioiKS5lcSgid29ya3NwYWNlX2lkIiwgd29ya3NwYWNlSWQpLmVxKCJhY3RpdmUiLCB0cnVlKSwKICAgIHN1cGFiYXNlLmZyb20oInRyYWNraW5nX2V4cGVuc2VzIikuc2VsZWN0KCIqIikuZXEoIndvcmtzcGFjZV9pZCIsIHdvcmtzcGFjZUlkKQogICAgICAuZ3RlKCJleHBlbnNlX2RhdGUiLCBmcm9tKS5sdGUoImV4cGVuc2VfZGF0ZSIsIHRvKSwKICBdKTsKCiAgY29uc3Qgc2FsZXMgPSAoc2FsZXNSZXMuZGF0YSA/PyBbXSkuZmlsdGVyKChzKSA9PiBpblByZXNldChzLnByb2R1Y3QpKTsKICBjb25zdCB0cmFmZmljID0gKHRyYWZmaWNSZXMuZGF0YSA/PyBbXSkuZmlsdGVyKCh0KSA9PgogICAgZGFzaGJvYXJkID09PSAicHJpbmNpcGFsIiB8fCB0LnByb2R1Y3QgPT09ICJSZWJhbmFkYXMgZGUgUGFzdGVsIFBSTyIgfHwgaW5QcmVzZXQodC5wcm9kdWN0KSk7CiAgY29uc3QgZXZlbnRzID0gKGV2ZW50c1Jlcy5kYXRhID8/IFtdKS5maWx0ZXIoKGUpID0+IGluUHJlc2V0KGUucHJvZHVjdF9uYW1lKSk7CiAgY29uc3QgZmVlcyA9IGZlZXNSZXMuZXJyb3IgPyBbXSA6IGZlZXNSZXMuZGF0YSA/PyBbXTsKICBjb25zdCBleHBlbnNlcyA9IGV4cGVuc2VzUmVzLmVycm9yID8gW10gOiBleHBlbnNlc1Jlcy5kYXRhID8/IFtdOwogIGNvbnN0IGNvbmZpZ1RhYmxlc1JlYWR5ID0gIWZlZXNSZXMuZXJyb3IgJiYgIWV4cGVuc2VzUmVzLmVycm9yOwoKICAvLyBHYXN0bzogTWV0YSBhbyB2aXZvIHNlIGhvdXZlciB0b2tlbjsgc2Vuw6NvIHRyYWZmaWNfcmVwb3J0cyBncmF2YWRvLgogIGxldCBzcGVuZCA9IHRyYWZmaWMucmVkdWNlKChhLCB0KSA9PiBhICsgKE51bWJlcih0LnNwZW5kKSB8fCAwKSwgMCk7CiAgbGV0IGNsaWNrcyA9IHRyYWZmaWMucmVkdWNlKChhLCB0KSA9PiBhICsgKE51bWJlcih0LmNsaWNrcykgfHwgMCksIDApOwogIGxldCBwYWdlVmlld3MgPSB0cmFmZmljLnJlZHVjZSgoYSwgdCkgPT4gYSArIChOdW1iZXIodC5wYWdlX3ZpZXdzKSB8fCAwKSwgMCk7CiAgbGV0IHRyYWZmaWNJYyA9IHRyYWZmaWMucmVkdWNlKChhLCB0KSA9PiBhICsgKE51bWJlcih0LmljKSB8fCAwKSwgMCk7CiAgbGV0IHNvdXJjZTogIm1ldGEiIHwgImZhbGxiYWNrIiA9ICJmYWxsYmFjayI7CiAgaWYgKG1ldGFUb2tlbigpICYmIFsiaG9qZSIsICJvbnRlbSIsICI3ZCIsICIzMGQiXS5pbmNsdWRlcyhwZXJpb2QpKSB7CiAgICB0cnkgewogICAgICBjb25zdCBhY2NvdW50SWRzID0gZGFzaGJvYXJkID09PSAiZmF0aWFzIiA/IFtGQVRJQVNfUFJFU0VULmFjY291bnRJZF0gOiBbIjE2NjYwNDc5OTQ5NTk3MzgiLCAiMTkzMzM3MzM3MTM3MjEzNiJdOwogICAgICBjb25zdCByb3dzID0gYXdhaXQgZmV0Y2hNZXRhUm93cygiYWNjb3VudCIsIHBlcmlvZCwgYWNjb3VudElkcyk7CiAgICAgIHNwZW5kID0gcm93cy5yZWR1Y2UoKGEsIHIpID0+IGEgKyByLnNwZW5kLCAwKTsKICAgICAgY2xpY2tzID0gcm93cy5yZWR1Y2UoKGEsIHIpID0+IGEgKyByLmNsaWNrcywgMCk7CiAgICAgIHBhZ2VWaWV3cyA9IHJvd3MucmVkdWNlKChhLCByKSA9PiBhICsgci5wYWdlVmlld3MsIDApOwogICAgICB0cmFmZmljSWMgPSAwOwogICAgICBzb3VyY2UgPSAibWV0YSI7CiAgICB9IGNhdGNoIHsgLyogbWFudMOpbSBmYWxsYmFjayByb3R1bGFkbyAqLyB9CiAgfQoKICBjb25zdCByZXZlbnVlVXNkID0gc2FsZXMucmVkdWNlKChhLCBzKSA9PiBhICsgKE51bWJlcihzLnJldmVudWVfdXNkKSB8fCAwKSwgMCk7CiAgY29uc3Qgc2FsZXNDb3VudCA9IHNhbGVzLnJlZHVjZSgoYSwgcykgPT4gYSArIChOdW1iZXIocy5zYWxlc19jb3VudCkgfHwgMCksIDApOwogIGNvbnN0IHJldmVudWVCcmwgPSByZXZlbnVlVXNkICogQ09UQUNBT19VU0RfQlJMOwoKICBjb25zdCBieVByb2R1Y3QgPSBuZXcgTWFwPHN0cmluZywgeyBwcm9kdWN0OiBzdHJpbmc7IGtpbmQ6IHN0cmluZzsgc2FsZXM6IG51bWJlcjsgcmV2ZW51ZVVzZDogbnVtYmVyIH0+KCk7CiAgZm9yIChjb25zdCBzIG9mIHNhbGVzKSB7CiAgICBjb25zdCB7IGtpbmQsIHByZXNldE5hbWUgfSA9IGNsYXNzaWZ5UHJvZHVjdChzLnByb2R1Y3QpOwogICAgY29uc3QgbmFtZSA9IHByZXNldE5hbWUgPz8gcy5wcm9kdWN0OwogICAgY29uc3QgY3VyID0gYnlQcm9kdWN0LmdldChuYW1lKSA/PyB7IHByb2R1Y3Q6IG5hbWUsIGtpbmQsIHNhbGVzOiAwLCByZXZlbnVlVXNkOiAwIH07CiAgICBjdXIuc2FsZXMgKz0gTnVtYmVyKHMuc2FsZXNfY291bnQpIHx8IDA7CiAgICBjdXIucmV2ZW51ZVVzZCArPSBOdW1iZXIocy5yZXZlbnVlX3VzZCkgfHwgMDsKICAgIGJ5UHJvZHVjdC5zZXQobmFtZSwgY3VyKTsKICB9CiAgLy8gUHJvZHV0b3MgZG8gcHJlc2V0IHNlbSB2ZW5kYSBubyBwZXLDrW9kbyBhcGFyZWNlbSB6ZXJhZG9zIChmYXRpYXMpLgogIGlmIChkYXNoYm9hcmQgPT09ICJmYXRpYXMiKSB7CiAgICBmb3IgKGNvbnN0IHAgb2YgRkFUSUFTX1BSRVNFVC5wcm9kdWN0cykgewogICAgICBpZiAoIWJ5UHJvZHVjdC5oYXMocC5uYW1lKSkgYnlQcm9kdWN0LnNldChwLm5hbWUsIHsgcHJvZHVjdDogcC5uYW1lLCBraW5kOiBwLmtpbmQsIHNhbGVzOiAwLCByZXZlbnVlVXNkOiAwIH0pOwogICAgfQogIH0KCiAgY29uc3QgZXZDb3VudCA9ICh0eXBlczogc3RyaW5nW10pID0+IGV2ZW50cy5maWx0ZXIoKGUpID0+IHR5cGVzLmluY2x1ZGVzKGUuZXZlbnRfdHlwZSkpLmxlbmd0aDsKICBjb25zdCBwZW5kaW5nID0gZXZDb3VudChJQ19FVkVOVFMpOwogIGNvbnN0IHJlZnVuZGVkID0gZXZDb3VudChbIlBVUkNIQVNFX1JFRlVOREVEIl0pOwogIGNvbnN0IGNoYXJnZWJhY2tzID0gZXZDb3VudChbIlBVUkNIQVNFX0NIQVJHRUJBQ0siXSk7CiAgY29uc3QgY2FuY2VsbGVkID0gZXZDb3VudChbIlBVUkNIQVNFX0NBTkNFTEVEIiwgIlBVUkNIQVNFX0NBTkNFTExFRCJdKTsKICBjb25zdCBhcHByb3ZlZEV2ZW50cyA9IGV2Q291bnQoWyJQVVJDSEFTRV9BUFBST1ZFRCJdKTsKICBjb25zdCBpY0V2ZW50cyA9IHBlbmRpbmc7CiAgbGV0IGljID0gTWF0aC5tYXgodHJhZmZpY0ljLCBpY0V2ZW50cyk7CgogIGNvbnN0IHRheEZlZSA9IGZlZXMuZmluZCgoZikgPT4gZi5raW5kID09PSAibWV0YV90YXgiKTsKICBjb25zdCB0YXhSYXRlID0gdGF4RmVlPy5wZXJjZW50ICE9IG51bGwgPyBOdW1iZXIodGF4RmVlLnBlcmNlbnQpIC8gMTAwIDogTUVUQV9UQVhfUkFURTsKICBjb25zdCBleHRyYUZlZXMgPSBmZWVzLmZpbHRlcigoZikgPT4gZi5raW5kID09PSAiZmVlIiB8fCBmLmtpbmQgPT09ICJ0YXgiKQogICAgLnJlZHVjZSgoYSwgZikgPT4gYSArIChOdW1iZXIoZi5hbW91bnQpIHx8IDApICsgKHJldmVudWVCcmwgKiAoTnVtYmVyKGYucGVyY2VudCkgfHwgMCkpIC8gMTAwLCAwKTsKICBjb25zdCBwcm9kdWN0Q29zdHMgPSBmZWVzLmZpbHRlcigoZikgPT4gZi5raW5kID09PSAicHJvZHVjdF9jb3N0IikKICAgIC5yZWR1Y2UoKGEsIGYpID0+IHsKICAgICAgY29uc3Qgc29sZCA9IFsuLi5ieVByb2R1Y3QudmFsdWVzKCldLmZpbmQoKHApID0+IHAucHJvZHVjdCA9PT0gZi5wcm9kdWN0KT8uc2FsZXMgPz8gMDsKICAgICAgcmV0dXJuIGEgKyBzb2xkICogKE51bWJlcihmLmFtb3VudCkgfHwgMCk7CiAgICB9LCAwKTsKICBjb25zdCBleHBlbnNlc1RvdGFsID0gZXhwZW5zZXMucmVkdWNlKChhLCBlKSA9PiBhICsgKE51bWJlcihlLmFtb3VudCkgfHwgMCksIDApOwogIGNvbnN0IHRheCA9IHNwZW5kICogdGF4UmF0ZTsKICBjb25zdCBwcm9maXQgPSByZXZlbnVlQnJsIC0gc3BlbmQgLSB0YXggLSBleHRyYUZlZXMgLSBwcm9kdWN0Q29zdHMgLSBleHBlbnNlc1RvdGFsOwoKICAvLyBTw6lyaWVzIGRpw6FyaWFzIHAvIFJlbGF0w7NyaW9zCiAgY29uc3QgZGF5cyA9IG5ldyBNYXA8c3RyaW5nLCB7IGRhdGU6IHN0cmluZzsgcmV2ZW51ZVVzZDogbnVtYmVyOyBzYWxlczogbnVtYmVyOyBzcGVuZDogbnVtYmVyOyBjbGlja3M6IG51bWJlcjsgcGFnZVZpZXdzOiBudW1iZXI7IGljOiBudW1iZXIgfT4oKTsKICBjb25zdCBkYXkgPSAoZDogc3RyaW5nKSA9PiB7CiAgICBjb25zdCBjdXIgPSBkYXlzLmdldChkKSA/PyB7IGRhdGU6IGQsIHJldmVudWVVc2Q6IDAsIHNhbGVzOiAwLCBzcGVuZDogMCwgY2xpY2tzOiAwLCBwYWdlVmlld3M6IDAsIGljOiAwIH07CiAgICBkYXlzLnNldChkLCBjdXIpOyByZXR1cm4gY3VyOwogIH07CiAgZm9yIChjb25zdCBzIG9mIHNhbGVzKSB7IGNvbnN0IGQgPSBkYXkocy5zYWxlX2RhdGUpOyBkLnJldmVudWVVc2QgKz0gTnVtYmVyKHMucmV2ZW51ZV91c2QpIHx8IDA7IGQuc2FsZXMgKz0gTnVtYmVyKHMuc2FsZXNfY291bnQpIHx8IDA7IH0KICBmb3IgKGNvbnN0IHQgb2YgdHJhZmZpYykgewogICAgY29uc3QgZCA9IGRheSh0LnJlcG9ydF9kYXRlKTsKICAgIGQuc3BlbmQgKz0gTnVtYmVyKHQuc3BlbmQpIHx8IDA7IGQuY2xpY2tzICs9IE51bWJlcih0LmNsaWNrcykgfHwgMDsKICAgIGQucGFnZVZpZXdzICs9IE51bWJlcih0LnBhZ2Vfdmlld3MpIHx8IDA7IGQuaWMgKz0gTnVtYmVyKHQuaWMpIHx8IDA7CiAgfQoKICBjb25zdCB7IGRhdGE6IHBpeGVsRXZlbnRzIH0gPSBhd2FpdCBzdXBhYmFzZS5mcm9tKCJ0cmFja2luZ19waXhlbF9ldmVudHMiKQogICAgLnNlbGVjdCgiaWQscGl4ZWxfaWQsZXZlbnRfbmFtZSxldmVudF9pZCxzdGF0dXMsZGV0YWlsLHVybCx2YWx1ZSxjdXJyZW5jeSxjcmVhdGVkX2F0IikKICAgIC5lcSgid29ya3NwYWNlX2lkIiwgd29ya3NwYWNlSWQpCiAgICAuZ3RlKCJjcmVhdGVkX2F0IiwgYCR7ZnJvbX1UMDA6MDA6MDAtMDM6MDBgKS5sdGUoImNyZWF0ZWRfYXQiLCBgJHt0b31UMjM6NTk6NTktMDM6MDBgKQogICAgLm9yZGVyKCJjcmVhdGVkX2F0IiwgeyBhc2NlbmRpbmc6IGZhbHNlIH0pLmxpbWl0KDMwMCk7CiAgLy8gRXZlbnRvcyBkbyBwaXhlbCBwcsOzcHJpbyBlbnRyYW0gbm8gUmVzdW1vIG1lc21vIHNlbSBNZXRhL1V0bWlmeS4KICBjb25zdCBweENvdW50ID0gKG46IHN0cmluZykgPT4gKHBpeGVsRXZlbnRzID8/IFtdKS5maWx0ZXIoKGUpID0+IGUuZXZlbnRfbmFtZSA9PT0gbikubGVuZ3RoOwogIHBhZ2VWaWV3cyA9IE1hdGgubWF4KHBhZ2VWaWV3cywgcHhDb3VudCgiUGFnZVZpZXciKSk7CiAgaWMgPSBNYXRoLm1heChpYywgcHhDb3VudCgiSW5pdGlhdGVDaGVja291dCIpKTsKICBjb25zdCBhZ2cgPSAoa2V5OiAoZTogKHR5cGVvZiBldmVudHMpW251bWJlcl0pID0+IHN0cmluZykgPT4gewogICAgY29uc3QgbSA9IG5ldyBNYXA8c3RyaW5nLCB7IG5hbWU6IHN0cmluZzsgc2FsZXM6IG51bWJlcjsgcmV2ZW51ZVVzZDogbnVtYmVyIH0+KCk7CiAgICBmb3IgKGNvbnN0IGUgb2YgZXZlbnRzKSB7CiAgICAgIGlmIChlLmV2ZW50X3R5cGUgIT09ICJQVVJDSEFTRV9BUFBST1ZFRCIpIGNvbnRpbnVlOwogICAgICBjb25zdCBrID0ga2V5KGUpIHx8ICJOL0EiOwogICAgICBjb25zdCBjdXIgPSBtLmdldChrKSA/PyB7IG5hbWU6IGssIHNhbGVzOiAwLCByZXZlbnVlVXNkOiAwIH07CiAgICAgIGN1ci5zYWxlcyArPSAxOyBjdXIucmV2ZW51ZVVzZCArPSBlLmN1cnJlbmN5ID09PSAiVVNEIiA/IE51bWJlcihlLnZhbHVlKSB8fCAwIDogMDsKICAgICAgbS5zZXQoaywgY3VyKTsKICAgIH0KICAgIHJldHVybiBbLi4ubS52YWx1ZXMoKV0uc29ydCgoYSwgYikgPT4gYi5yZXZlbnVlVXNkIC0gYS5yZXZlbnVlVXNkKTsKICB9OwogIGNvbnN0IHdlZWtkYXlOYW1lcyA9IFsiRG9taW5nbyIsIlNlZ3VuZGEiLCJUZXLDp2EiLCJRdWFydGEiLCJRdWludGEiLCJTZXh0YSIsIlPDoWJhZG8iXTsKICBjb25zdCBieVBheW1lbnQgPSBhZ2coKGUpID0+IChlIGFzIFJlY29yZDxzdHJpbmcsdW5rbm93bj4pLnBheW1lbnRfdHlwZSBhcyBzdHJpbmcgfHwgIk4vQSIpOwogIGNvbnN0IGJ5Q291bnRyeSA9IGFnZygoZSkgPT4gKGUgYXMgUmVjb3JkPHN0cmluZyx1bmtub3duPikuY291bnRyeSBhcyBzdHJpbmcgfHwgIk4vQSIpOwogIGNvbnN0IGJ5V2Vla2RheSA9IGFnZygoZSkgPT4gd2Vla2RheU5hbWVzW25ldyBEYXRlKGUuZXZlbnRfYXQgPz8gZS5jcmVhdGVkX2F0KS5nZXREYXkoKV0pOwogIGNvbnN0IGJ5SG91ciA9IEFycmF5LmZyb20oeyBsZW5ndGg6IDI0IH0sIChfLCBoKSA9PiAoeyBob3VyOiBoLCBzYWxlczogMCwgcmV2ZW51ZVVzZDogMCB9KSk7CiAgY29uc3QgYnlTb3VyY2UgPSBuZXcgTWFwPHN0cmluZywgeyBuYW1lOiBzdHJpbmc7IHNhbGVzOiBudW1iZXI7IHJldmVudWVVc2Q6IG51bWJlcjsgcGVuZGluZzogbnVtYmVyIH0+KCk7CiAgZm9yIChjb25zdCBlIG9mIGV2ZW50cykgewogICAgY29uc3Qgd2hlbiA9IG5ldyBEYXRlKGUuZXZlbnRfYXQgPz8gZS5jcmVhdGVkX2F0KTsKICAgIGNvbnN0IGhvdXIgPSBOdW1iZXIobmV3IEludGwuRGF0ZVRpbWVGb3JtYXQoImVuLVVTIiwgeyB0aW1lWm9uZTogIkFtZXJpY2EvU2FvX1BhdWxvIiwgaG91cjogIm51bWVyaWMiLCBob3VyMTI6IGZhbHNlIH0pLmZvcm1hdCh3aGVuKSkgJSAyNDsKICAgIGNvbnN0IHNyY05hbWUgPSBlLnV0bV9zb3VyY2UgfHwgIlNlbSBVVE0iOwogICAgY29uc3Qgc3JjID0gYnlTb3VyY2UuZ2V0KHNyY05hbWUpID8/IHsgbmFtZTogc3JjTmFtZSwgc2FsZXM6IDAsIHJldmVudWVVc2Q6IDAsIHBlbmRpbmc6IDAgfTsKICAgIGlmIChlLmV2ZW50X3R5cGUgPT09ICJQVVJDSEFTRV9BUFBST1ZFRCIpIHsKICAgICAgYnlIb3VyW2hvdXJdLnNhbGVzICs9IDE7CiAgICAgIGJ5SG91cltob3VyXS5yZXZlbnVlVXNkICs9IGUuY3VycmVuY3kgPT09ICJVU0QiID8gTnVtYmVyKGUudmFsdWUpIHx8IDAgOiAwOwogICAgICBzcmMuc2FsZXMgKz0gMTsgc3JjLnJldmVudWVVc2QgKz0gZS5jdXJyZW5jeSA9PT0gIlVTRCIgPyBOdW1iZXIoZS52YWx1ZSkgfHwgMCA6IDA7CiAgICB9CiAgICBpZiAoSUNfRVZFTlRTLmluY2x1ZGVzKGUuZXZlbnRfdHlwZSkpIHNyYy5wZW5kaW5nICs9IDE7CiAgICBieVNvdXJjZS5zZXQoc3JjTmFtZSwgc3JjKTsKICB9CgogIHJldHVybiBOZXh0UmVzcG9uc2UuanNvbih7CiAgICBvazogdHJ1ZSwgcGVyaW9kLCBkYXNoYm9hcmQsIGZyb20sIHRvLCBzb3VyY2UsCiAgICB0b2tlbkNvbmZpZ3VyZWQ6IEJvb2xlYW4obWV0YVRva2VuKCkpLCBjb25maWdUYWJsZXNSZWFkeSwKICAgIHVzZEJybDogQ09UQUNBT19VU0RfQlJMLCB0YXhSYXRlLAogICAgdG90YWxzOiB7CiAgICAgIHJldmVudWVVc2QsIHJldmVudWVCcmwsIHNhbGVzOiBzYWxlc0NvdW50LCBzcGVuZCwgdGF4LCBjbGlja3MsIHBhZ2VWaWV3cywgaWMsCiAgICAgIHBlbmRpbmcsIHJlZnVuZGVkLCBjaGFyZ2ViYWNrcywgY2FuY2VsbGVkLCBhcHByb3ZlZEV2ZW50cywKICAgICAgZXh0cmFGZWVzLCBwcm9kdWN0Q29zdHMsIGV4cGVuc2VzOiBleHBlbnNlc1RvdGFsLCBwcm9maXQsCiAgICAgIHJvYXM6IHNwZW5kID4gMCA/IHJldmVudWVCcmwgLyBzcGVuZCA6IDAsCiAgICAgIHJvaTogc3BlbmQgKyB0YXggPiAwID8gcHJvZml0IC8gKHNwZW5kICsgdGF4KSA6IDAsCiAgICAgIG1hcmdpbjogcmV2ZW51ZUJybCA+IDAgPyBwcm9maXQgLyByZXZlbnVlQnJsIDogMCwKICAgICAgY3BhOiBzYWxlc0NvdW50ID4gMCA/IHNwZW5kIC8gc2FsZXNDb3VudCA6IG51bGwsCiAgICAgIHRpY2tldFVzZDogc2FsZXNDb3VudCA+IDAgPyByZXZlbnVlVXNkIC8gc2FsZXNDb3VudCA6IG51bGwsCiAgICAgIGFwcHJvdmFsUmF0ZTogYXBwcm92ZWRFdmVudHMgKyBwZW5kaW5nICsgY2FuY2VsbGVkID4gMAogICAgICAgID8gYXBwcm92ZWRFdmVudHMgLyAoYXBwcm92ZWRFdmVudHMgKyBwZW5kaW5nICsgY2FuY2VsbGVkKSA6IG51bGwsCiAgICB9LAogICAgYnlQcm9kdWN0OiBbLi4uYnlQcm9kdWN0LnZhbHVlcygpXS5zb3J0KChhLCBiKSA9PiBiLnJldmVudWVVc2QgLSBhLnJldmVudWVVc2QpLAogICAgYnVtcHM6IFsuLi5ieVByb2R1Y3QudmFsdWVzKCldLmZpbHRlcigocCkgPT4gcC5raW5kID09PSAib3JkZXJfYnVtcCIpLAogICAgdXBzZWxsOiBbLi4uYnlQcm9kdWN0LnZhbHVlcygpXS5maWx0ZXIoKHApID0+IHAua2luZCA9PT0gInVwc2VsbF9kb3duc2VsbCIpLAogICAgYnlTb3VyY2U6IFsuLi5ieVNvdXJjZS52YWx1ZXMoKV0uc29ydCgoYSwgYikgPT4gYi5yZXZlbnVlVXNkIC0gYS5yZXZlbnVlVXNkKSwKICAgIGJ5UGF5bWVudCwgYnlDb3VudHJ5LCBieVdlZWtkYXksIHBpeGVsRXZlbnRzOiBwaXhlbEV2ZW50cyA/PyBbXSwKICAgIGJ5SG91ciwKICAgIGRhaWx5OiBbLi4uZGF5cy52YWx1ZXMoKV0uc29ydCgoYSwgYikgPT4gYS5kYXRlLmxvY2FsZUNvbXBhcmUoYi5kYXRlKSksCiAgICBldmVudHM6IGV2ZW50cy5zbGljZSgwLCA1MDApLAogICAgZmVlcywgZXhwZW5zZXMsCiAgICBwcmVzZXQ6IGRhc2hib2FyZCA9PT0gImZhdGlhcyIgPyBGQVRJQVNfUFJFU0VUIDogbnVsbCwKICAgIHVwZGF0ZWRBdDogbmV3IERhdGUoKS50b0lTT1N0cmluZygpLAogIH0pOwp9Cg==
+import { NextResponse, type NextRequest } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { APPROVED_EVENTS, IC_EVENTS } from "@/lib/traqueamento/hotmart";
+import { classifyProduct, FATIAS_PRESET } from "@/lib/traqueamento/preset";
+import { META_TAX_RATE, fetchMetaRows, metaToken } from "@/lib/traqueamento/meta";
+import { COTACAO_USD_BRL } from "@/lib/trafego/seed-mes-2026-12";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+/**
+ * GET /api/traqueamento/data?period=hoje|ontem|7d|30d|mes&dashboard=fatias|principal
+ * Agregados do Resumo/UTMs/Pedidos/Relatórios/Eventos.
+ * Fontes reais: hotmart_sales (agregado diário, inclui order bumps e
+ * upsell/downsell como produtos separados), hotmart_events (tempo real:
+ * IC/pendente/reembolso/chargeback/pedidos/UTMs), traffic_reports
+ * (gasto gravado) ou Meta ao vivo quando há token. Sem inventar número.
+ */
+
+function range(period: string) {
+  const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" });
+  const today = fmt.format(new Date());
+  const shift = (base: string, days: number) => {
+    const d = new Date(`${base}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+  if (period === "ontem") { const y = shift(today, -1); return { from: y, to: y }; }
+  if (period === "7d") return { from: shift(today, -6), to: today };
+  if (period === "30d") return { from: shift(today, -29), to: today };
+  if (period === "mes") return { from: `${today.slice(0, 8)}01`, to: today };
+  return { from: today, to: today };
+}
+
+export async function GET(request: NextRequest) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ ok: false, error: "Sem sessão." }, { status: 401 });
+  const { data: membership } = await supabase.from("workspace_members")
+    .select("workspace_id").eq("user_id", user.id).eq("status", "active")
+    .order("created_at").limit(1).maybeSingle();
+  const workspaceId = membership?.workspace_id as string | undefined;
+  if (!workspaceId) return NextResponse.json({ ok: false, error: "Workspace não encontrado." }, { status: 404 });
+
+  const q = request.nextUrl.searchParams;
+  const period = ["hoje", "ontem", "7d", "30d", "mes"].includes(q.get("period") ?? "") ? q.get("period")! : "hoje";
+  const dashboard = q.get("dashboard") === "principal" ? "principal" : "fatias";
+  const { from, to } = range(period);
+  const inPreset = (name: string | null) =>
+    dashboard === "principal" || classifyProduct(name).presetName !== null;
+
+  const [salesRes, trafficRes, eventsRes, feesRes, expensesRes] = await Promise.all([
+    supabase.from("hotmart_sales").select("sale_date,product,sales_count,revenue_usd")
+      .eq("workspace_id", workspaceId).gte("sale_date", from).lte("sale_date", to).limit(5000),
+    supabase.from("traffic_reports")
+      .select("report_date,product,campaign,spend,meta_tax,clicks,page_views,ctr,ic,purchases,revenue")
+      .eq("workspace_id", workspaceId).gte("report_date", from).lte("report_date", to).limit(5000),
+    supabase.from("hotmart_events")
+      .select("id,event_type,transaction,product_name,status,value,currency,buyer_name,buyer_email_masked,utm_source,utm_medium,utm_campaign,utm_content,utm_term,sck,event_at,created_at,payment_type,country")
+      .eq("workspace_id", workspaceId).eq("is_test", false)
+      .gte("created_at", `${from}T00:00:00-03:00`).lte("created_at", `${to}T23:59:59-03:00`)
+      .order("created_at", { ascending: false }).limit(3000),
+    supabase.from("tracking_fees").select("*").eq("workspace_id", workspaceId).eq("active", true),
+    supabase.from("tracking_expenses").select("*").eq("workspace_id", workspaceId)
+      .gte("expense_date", from).lte("expense_date", to),
+  ]);
+
+  const sales = (salesRes.data ?? []).filter((s) => inPreset(s.product));
+  const traffic = (trafficRes.data ?? []).filter((t) =>
+    dashboard === "principal" || t.product === "Rebanadas de Pastel PRO" || inPreset(t.product));
+  const events = (eventsRes.data ?? []).filter((e) => inPreset(e.product_name));
+  const fees = feesRes.error ? [] : feesRes.data ?? [];
+  const expenses = expensesRes.error ? [] : expensesRes.data ?? [];
+  const configTablesReady = !feesRes.error && !expensesRes.error;
+
+  // Gasto: Meta ao vivo se houver token; senão traffic_reports gravado.
+  let spend = traffic.reduce((a, t) => a + (Number(t.spend) || 0), 0);
+  let clicks = traffic.reduce((a, t) => a + (Number(t.clicks) || 0), 0);
+  let pageViews = traffic.reduce((a, t) => a + (Number(t.page_views) || 0), 0);
+  let trafficIc = traffic.reduce((a, t) => a + (Number(t.ic) || 0), 0);
+  let source: "meta" | "fallback" = "fallback";
+  if (metaToken() && ["hoje", "ontem", "7d", "30d"].includes(period)) {
+    try {
+      const accountIds = dashboard === "fatias" ? [FATIAS_PRESET.accountId] : ["1666047994959738", "1933373371372136"];
+      const rows = await fetchMetaRows("account", period, accountIds);
+      spend = rows.reduce((a, r) => a + r.spend, 0);
+      clicks = rows.reduce((a, r) => a + r.clicks, 0);
+      pageViews = rows.reduce((a, r) => a + r.pageViews, 0);
+      trafficIc = 0;
+      source = "meta";
+    } catch { /* mantém fallback rotulado */ }
+  }
+
+  const revenueUsd = sales.reduce((a, s) => a + (Number(s.revenue_usd) || 0), 0);
+  const salesCount = sales.reduce((a, s) => a + (Number(s.sales_count) || 0), 0);
+  const revenueBrl = revenueUsd * COTACAO_USD_BRL;
+
+  const byProduct = new Map<string, { product: string; kind: string; sales: number; revenueUsd: number }>();
+  for (const s of sales) {
+    const { kind, presetName } = classifyProduct(s.product);
+    const name = presetName ?? s.product;
+    const cur = byProduct.get(name) ?? { product: name, kind, sales: 0, revenueUsd: 0 };
+    cur.sales += Number(s.sales_count) || 0;
+    cur.revenueUsd += Number(s.revenue_usd) || 0;
+    byProduct.set(name, cur);
+  }
+  // Produtos do preset sem venda no período aparecem zerados (fatias).
+  if (dashboard === "fatias") {
+    for (const p of FATIAS_PRESET.products) {
+      if (!byProduct.has(p.name)) byProduct.set(p.name, { product: p.name, kind: p.kind, sales: 0, revenueUsd: 0 });
+    }
+  }
+
+  const evCount = (types: string[]) => events.filter((e) => types.includes(e.event_type)).length;
+  const pending = evCount(IC_EVENTS);
+  const refunded = evCount(["PURCHASE_REFUNDED"]);
+  const chargebacks = evCount(["PURCHASE_CHARGEBACK"]);
+  const cancelled = evCount(["PURCHASE_CANCELED", "PURCHASE_CANCELLED"]);
+  const approvedEvents = evCount(["PURCHASE_APPROVED"]);
+  const icEvents = pending;
+  let ic = Math.max(trafficIc, icEvents);
+
+  const taxFee = fees.find((f) => f.kind === "meta_tax");
+  const taxRate = taxFee?.percent != null ? Number(taxFee.percent) / 100 : META_TAX_RATE;
+  const extraFees = fees.filter((f) => f.kind === "fee" || f.kind === "tax")
+    .reduce((a, f) => a + (Number(f.amount) || 0) + (revenueBrl * (Number(f.percent) || 0)) / 100, 0);
+  const productCosts = fees.filter((f) => f.kind === "product_cost")
+    .reduce((a, f) => {
+      const sold = [...byProduct.values()].find((p) => p.product === f.product)?.sales ?? 0;
+      return a + sold * (Number(f.amount) || 0);
+    }, 0);
+  const expensesTotal = expenses.reduce((a, e) => a + (Number(e.amount) || 0), 0);
+  const tax = spend * taxRate;
+  const profit = revenueBrl - spend - tax - extraFees - productCosts - expensesTotal;
+
+  // Séries diárias p/ Relatórios
+  const days = new Map<string, { date: string; revenueUsd: number; sales: number; spend: number; clicks: number; pageViews: number; ic: number }>();
+  const day = (d: string) => {
+    const cur = days.get(d) ?? { date: d, revenueUsd: 0, sales: 0, spend: 0, clicks: 0, pageViews: 0, ic: 0 };
+    days.set(d, cur); return cur;
+  };
+  for (const s of sales) { const d = day(s.sale_date); d.revenueUsd += Number(s.revenue_usd) || 0; d.sales += Number(s.sales_count) || 0; }
+  for (const t of traffic) {
+    const d = day(t.report_date);
+    d.spend += Number(t.spend) || 0; d.clicks += Number(t.clicks) || 0;
+    d.pageViews += Number(t.page_views) || 0; d.ic += Number(t.ic) || 0;
+  }
+
+  // Pixel próprio: qualquer status conta (incl. "skipped" sem token CAPI —
+  // o evento caiu no FocoFlow, só não foi reenviado ao Meta).
+  // Dashboard fatias = só PIXEL FATIAS; principal = fatias + cápsulas.
+  const pixelIds = dashboard === "fatias" ? ["1719147119065154"] : ["1719147119065154", "962658423276065"];
+  const pxBase = (cols: string, opts?: { count: "exact"; head: true }) =>
+    supabase.from("tracking_pixel_events").select(cols, opts)
+      .eq("workspace_id", workspaceId).in("pixel_id", pixelIds)
+      .gte("created_at", `${from}T00:00:00-03:00`).lte("created_at", `${to}T23:59:59-03:00`);
+  const [{ data: pixelEvents }, pxPageViewRes, pxIcRes, pxDailyRes] = await Promise.all([
+    pxBase("id,pixel_id,event_name,event_id,status,detail,url,value,currency,created_at")
+      .order("created_at", { ascending: false }).limit(300),
+    pxBase("id", { count: "exact", head: true }).eq("event_name", "PageView"),
+    pxBase("id", { count: "exact", head: true }).eq("event_name", "InitiateCheckout"),
+    pxBase("event_name,created_at").in("event_name", ["PageView", "InitiateCheckout"]).limit(10000),
+  ]);
+  // Sem duplicar: visita/IC do Resumo = MAIOR entre Meta (landing page
+  // views / tráfego gravado) e pixel próprio — são a mesma visita vista
+  // por duas fontes; somar inflaria. Pixel entra quando Meta está 0/menor.
+  pageViews = Math.max(pageViews, pxPageViewRes.count ?? 0);
+  ic = Math.max(ic, pxIcRes.count ?? 0);
+  // Funil diário (Relatórios) idem: por dia, maior entre tráfego e pixel.
+  const pxDay = new Map<string, { pageViews: number; ic: number }>();
+  const fmtDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" });
+  for (const e of (pxDailyRes.data ?? []) as unknown as { event_name: string; created_at: string }[]) {
+    const d = fmtDay.format(new Date(e.created_at));
+    const cur = pxDay.get(d) ?? { pageViews: 0, ic: 0 };
+    if (e.event_name === "PageView") cur.pageViews += 1; else cur.ic += 1;
+    pxDay.set(d, cur);
+  }
+  for (const [d, v] of pxDay) {
+    const cur = day(d);
+    cur.pageViews = Math.max(cur.pageViews, v.pageViews);
+    cur.ic = Math.max(cur.ic, v.ic);
+  }
+  const agg = (key: (e: (typeof events)[number]) => string) => {
+    const m = new Map<string, { name: string; sales: number; revenueUsd: number }>();
+    for (const e of events) {
+      if (e.event_type !== "PURCHASE_APPROVED") continue;
+      const k = key(e) || "N/A";
+      const cur = m.get(k) ?? { name: k, sales: 0, revenueUsd: 0 };
+      cur.sales += 1; cur.revenueUsd += e.currency === "USD" ? Number(e.value) || 0 : 0;
+      m.set(k, cur);
+    }
+    return [...m.values()].sort((a, b) => b.revenueUsd - a.revenueUsd);
+  };
+  const weekdayNames = ["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
+  const byPayment = agg((e) => (e as Record<string,unknown>).payment_type as string || "N/A");
+  const byCountry = agg((e) => (e as Record<string,unknown>).country as string || "N/A");
+  const byWeekday = agg((e) => weekdayNames[new Date(e.event_at ?? e.created_at).getDay()]);
+  const byHour = Array.from({ length: 24 }, (_, h) => ({ hour: h, sales: 0, revenueUsd: 0 }));
+  const bySource = new Map<string, { name: string; sales: number; revenueUsd: number; pending: number }>();
+  for (const e of events) {
+    const when = new Date(e.event_at ?? e.created_at);
+    const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", hour: "numeric", hour12: false }).format(when)) % 24;
+    const srcName = e.utm_source || "Sem UTM";
+    const src = bySource.get(srcName) ?? { name: srcName, sales: 0, revenueUsd: 0, pending: 0 };
+    if (e.event_type === "PURCHASE_APPROVED") {
+      byHour[hour].sales += 1;
+      byHour[hour].revenueUsd += e.currency === "USD" ? Number(e.value) || 0 : 0;
+      src.sales += 1; src.revenueUsd += e.currency === "USD" ? Number(e.value) || 0 : 0;
+    }
+    if (IC_EVENTS.includes(e.event_type)) src.pending += 1;
+    bySource.set(srcName, src);
+  }
+
+  return NextResponse.json({
+    ok: true, period, dashboard, from, to, source,
+    tokenConfigured: Boolean(metaToken()), configTablesReady,
+    usdBrl: COTACAO_USD_BRL, taxRate,
+    totals: {
+      revenueUsd, revenueBrl, sales: salesCount, spend, tax, clicks, pageViews, ic,
+      pixelPageViews: pxPageViewRes.count ?? 0, pixelIc: pxIcRes.count ?? 0,
+      pending, refunded, chargebacks, cancelled, approvedEvents,
+      extraFees, productCosts, expenses: expensesTotal, profit,
+      roas: spend > 0 ? revenueBrl / spend : 0,
+      roi: spend + tax > 0 ? profit / (spend + tax) : 0,
+      margin: revenueBrl > 0 ? profit / revenueBrl : 0,
+      cpa: salesCount > 0 ? spend / salesCount : null,
+      ticketUsd: salesCount > 0 ? revenueUsd / salesCount : null,
+      approvalRate: approvedEvents + pending + cancelled > 0
+        ? approvedEvents / (approvedEvents + pending + cancelled) : null,
+    },
+    byProduct: [...byProduct.values()].sort((a, b) => b.revenueUsd - a.revenueUsd),
+    bumps: [...byProduct.values()].filter((p) => p.kind === "order_bump"),
+    upsell: [...byProduct.values()].filter((p) => p.kind === "upsell_downsell"),
+    bySource: [...bySource.values()].sort((a, b) => b.revenueUsd - a.revenueUsd),
+    byPayment, byCountry, byWeekday, pixelEvents: pixelEvents ?? [],
+    byHour,
+    daily: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)),
+    events: events.slice(0, 500),
+    fees, expenses,
+    preset: dashboard === "fatias" ? FATIAS_PRESET : null,
+    updatedAt: new Date().toISOString(),
+  });
+}
