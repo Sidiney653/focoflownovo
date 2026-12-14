@@ -841,7 +841,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
                 onClick={() => { if (!showFunnelColor) setFunnelColorSnapshot(funnelColor); setShowFunnelColor((v) => !v); }}
                 className={`rounded-full p-1.5 hover:bg-white/15 ${showFunnelColor ? "bg-white/20" : ""}`}>
                 <Palette className="h-4 w-4" /></button>
-              <span title="Percentuais relativos aos cliques (100%). Cliques e Vis. Página (landing page views) do Meta Ads; ICs = pedidos Hotmart iniciados (pendentes + aprovados); vendas da Hotmart. Pixel próprio é métrica separada e não entra no funil.">
+              <span title="Percentuais relativos à maior etapa entre Cliques e Vis. Página (100% nela, igual à Utmify). Cliques e Vis. Página (landing page views) do Meta Ads; ICs = pedidos Hotmart iniciados (pendentes + aprovados); vendas da Hotmart. Pixel próprio é métrica separada e não entra no funil.">
                 <Info className="h-4 w-4 text-slate-400" />
               </span>
             </span>
@@ -1685,16 +1685,19 @@ const FUNNEL_PRESETS = [
 ];
 
 /** Funil igual ao da Utmify: forma afunilando com gradiente
- * azul → roxo → rosa, % relativos aos cliques dentro de cada etapa,
- * contagem embaixo e divisórias verticais. */
+ * azul → roxo → rosa, % relativos à maior etapa entre Cliques e
+ * Vis. Página (100% nela) dentro de cada etapa, contagem embaixo
+ * e divisórias verticais. */
 function ConversionFunnel({ stages, compact = false, hideValues = false, from = "#2563eb", to = "#ec4899" }: {
   stages: { label: string; value: number }[]; compact?: boolean; hideValues?: boolean; from?: string; to?: string;
 }) {
   const W = 1000, H = compact ? 190 : 240, TOP = 34, BOTTOM = 30;
   const mid = TOP + (H - TOP - BOTTOM) / 2;
   const maxH = H - TOP - BOTTOM;
-  const base = Math.max(1, stages[0]?.value ?? 0);
-  const heights = stages.map((s) => Math.max(3, Math.min(1, s.value / base) * maxH));
+  // Igual à Utmify: 100% é a maior etapa entre Cliques e Vis. Página
+  // (ex.: visitas 12 = 100%, cliques 5 = 41,7%).
+  const base = Math.max(stages[0]?.value ?? 0, stages[1]?.value ?? 0);
+  const heights = stages.map((s) => Math.max(3, Math.min(1, base ? s.value / base : 0) * maxH));
   const colW = W / stages.length;
   // Fronteiras: etapa i afunila da altura dela para a da próxima.
   const bounds = [...heights, heights[heights.length - 1]];
@@ -1723,7 +1726,7 @@ function ConversionFunnel({ stages, compact = false, hideValues = false, from = 
       <path d={path} fill={`url(#${gid})`} style={{ transition: "all .6s ease" }} />
       {stages.map((s, i) => {
         const cx = i * colW + colW / 2;
-        const pctVal = stages[0]?.value ? (s.value / stages[0].value) * 100 : 0;
+        const pctVal = base ? (s.value / base) * 100 : 0;
         return (
           <g key={s.label}>
             {i > 0 && <line x1={i * colW} y1={TOP - 8} x2={i * colW} y2={H - BOTTOM + 6} stroke="#64748b" strokeOpacity="0.55" strokeWidth="1.5" />}
