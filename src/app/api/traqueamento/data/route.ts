@@ -76,6 +76,7 @@ export async function GET(request: NextRequest) {
   // Gasto: Meta ao vivo se houver token; senão traffic_reports gravado.
   let spend = traffic.reduce((a, t) => a + (Number(t.spend) || 0), 0);
   let clicks = traffic.reduce((a, t) => a + (Number(t.clicks) || 0), 0);
+  let impressions = 0; let reach = 0;
   let pageViews = traffic.reduce((a, t) => a + (Number(t.page_views) || 0), 0);
   let trafficIc = traffic.reduce((a, t) => a + (Number(t.ic) || 0), 0);
   let source: "meta" | "fallback" = "fallback";
@@ -100,6 +101,8 @@ export async function GET(request: NextRequest) {
       const rows = all.filter((r) => ids.has(r.id));
       spend = rows.reduce((a, r) => a + r.spend, 0);
       clicks = rows.reduce((a, r) => a + r.clicks, 0);
+      impressions = rows.reduce((a, r) => a + (r.impressions || 0), 0);
+      reach = rows.reduce((a, r) => a + ((r as {reach?:number}).reach || 0), 0);
       pageViews = rows.reduce((a, r) => a + r.pageViews, 0);
       trafficIc = 0;
       source = "meta"; metaError = null;
@@ -169,11 +172,12 @@ export async function GET(request: NextRequest) {
     supabase.from("tracking_pixel_events").select(cols, opts)
       .eq("workspace_id", workspaceId).in("pixel_id", pixelIds)
       .gte("created_at", `${from}T00:00:00-03:00`).lte("created_at", `${to}T23:59:59-03:00`);
-  const [{ data: pixelEvents }, pxPageViewRes, pxIcRes, pxDailyRes] = await Promise.all([
+  const [{ data: pixelEvents }, pxPageViewRes, pxIcRes, pxViewContentRes, pxDailyRes] = await Promise.all([
     pxBase("id,pixel_id,event_name,event_id,status,detail,url,value,currency,created_at")
       .order("created_at", { ascending: false }).limit(300),
     pxBase("id", { count: "exact", head: true }).eq("event_name", "PageView"),
     pxBase("id", { count: "exact", head: true }).eq("event_name", "InitiateCheckout"),
+    pxBase("id", { count: "exact", head: true }).eq("event_name", "ViewContent"),
     pxBase("event_name,created_at").in("event_name", ["PageView", "InitiateCheckout"]).limit(10000),
   ]);
   // Sem duplicar: visita/IC do Resumo = MAIOR entre Meta (landing page
@@ -232,7 +236,8 @@ export async function GET(request: NextRequest) {
     tokenConfigured: Boolean(metaToken()), configTablesReady,
     usdBrl: COTACAO_USD_BRL, taxRate,
     totals: {
-      revenueUsd, revenueBrl, sales: salesCount, spend, tax, clicks, pageViews, ic,
+      revenueUsd, revenueBrl, sales: salesCount, spend, tax, clicks, impressions, reach, pageViews, ic,
+      viewContent: pxViewContentRes.count ?? 0,
       pixelPageViews: pxPageViewRes.count ?? 0, pixelIc: pxIcRes.count ?? 0,
       pending, refunded, chargebacks, cancelled, approvedEvents,
       extraFees, productCosts, expenses: expensesTotal, profit,
