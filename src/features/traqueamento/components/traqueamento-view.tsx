@@ -11,7 +11,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useId } fr
 import {
   BarChart3, Bell, Building2, Check, ChevronDown, ChevronUp, Copy, Download, Eye, EyeOff, FileText, Filter,
   Image as ImageIcon, Info, Layers, Link2, Megaphone, MousePointerClick, Play,
-  Palette, Pencil, Plus, Radio, Receipt, RefreshCw, RotateCcw, Scale, Settings, ShoppingBag,
+  Palette, Pencil, Plus, GripVertical, Radio, Receipt, RefreshCw, RotateCcw, Scale, Settings, ShoppingBag,
   ShoppingCart, SlidersHorizontal, Trash2, TrendingUp, Wallet, XCircle, Zap,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -121,6 +121,155 @@ const EVENT_LABEL: Record<string, string> = {
   PURCHASE_CANCELLED: "Cancelada", PURCHASE_REFUNDED: "Reembolsada", PURCHASE_CHARGEBACK: "Chargeback",
 };
 
+
+// ---------- Vendas / País: globo estilo Hotmart (mapa pontilhado escuro) ----------
+// Coordenadas [latitude, longitude] dos países (centro aproximado).
+const COUNTRY_COORDS: Record<string, [number, number]> = {
+  BR: [-14.2, -51.9], PT: [39.6, -8.0], ES: [40.2, -3.6], US: [39.8, -98.6], MX: [23.6, -102.6],
+  AR: [-38.4, -63.6], CL: [-31.8, -70.7], CO: [4.6, -74.1], PE: [-9.2, -75.0], VE: [7.1, -66.2],
+  EC: [-1.8, -78.2], BO: [-17.1, -64.9], PY: [-23.4, -58.4], UY: [-32.5, -55.8], GT: [15.5, -90.3],
+  CR: [9.7, -84.0], PA: [8.5, -80.8], DO: [18.7, -70.2], CU: [21.5, -78.7], PR: [18.2, -66.5],
+  CA: [56.1, -106.3], GB: [54.0, -2.5], IE: [53.2, -8.2], FR: [46.6, 2.5], DE: [51.1, 10.4],
+  IT: [42.8, 12.8], NL: [52.2, 5.3], BE: [50.6, 4.6], CH: [46.8, 8.2], AT: [47.6, 14.1],
+  PL: [51.9, 19.1], SE: [62.0, 15.0], NO: [64.6, 11.5], DK: [56.3, 9.5], FI: [63.2, 25.9],
+  CZ: [49.8, 15.5], HU: [47.2, 19.5], RO: [45.9, 25.0], GR: [39.1, 21.8], TR: [38.9, 35.2],
+  RU: [61.5, 105.3], UA: [48.4, 31.2], IL: [31.0, 34.9], AE: [24.2, 54.3], SA: [23.9, 45.1],
+  EG: [26.8, 30.8], ZA: [-29.0, 25.0], NG: [9.6, 7.5], KE: [0.5, 37.9], MA: [31.8, -6.0],
+  AO: [-12.3, 17.9], MZ: [-17.3, 35.5], IN: [21.1, 78.4], PK: [30.4, 69.3], BD: [23.7, 90.4],
+  CN: [35.0, 104.9], JP: [36.2, 138.3], KR: [36.4, 127.9], ID: [-2.2, 118.0], PH: [12.9, 121.8],
+  VN: [14.1, 108.3], TH: [15.9, 101.0], MY: [4.2, 102.2], SG: [1.35, 103.8], AU: [-25.3, 133.8],
+  NZ: [-41.8, 172.8], HN: [15.2, -86.2], SV: [13.8, -88.9], NI: [12.9, -85.0], JM: [18.1, -77.3],
+  TT: [10.4, -61.3], GY: [4.9, -58.9], SR: [4.1, -56.0], GF: [3.9, -53.1], IS: [65.0, -18.7],
+  LU: [49.8, 6.1], HR: [45.1, 15.2], SK: [48.7, 19.7], BG: [42.7, 25.5], RS: [43.9, 20.9],
+  DZ: [28.0, 2.0], TN: [33.9, 9.6], GH: [7.9, -1.2], CI: [7.6, -5.6], CM: [6.0, 12.5],
+  ET: [9.1, 40.5], TZ: [-6.4, 34.9], UG: [1.4, 32.4], IR: [32.4, 53.7], IQ: [33.2, 43.7],
+  KZ: [48.2, 66.9], LK: [7.9, 80.8], NP: [28.4, 84.1], MM: [21.9, 96.0], KH: [12.6, 105.0],
+  HK: [22.3, 114.2], TW: [23.7, 121.0],
+};
+const COUNTRY_NAMES: Record<string, string> = {
+  BR: "Brasil", PT: "Portugal", ES: "Espanha", US: "Estados Unidos", MX: "México", AR: "Argentina",
+  CL: "Chile", CO: "Colômbia", PE: "Peru", VE: "Venezuela", EC: "Equador", BO: "Bolívia",
+  PY: "Paraguai", UY: "Uruguai", GT: "Guatemala", CR: "Costa Rica", PA: "Panamá",
+  DO: "Rep. Dominicana", CU: "Cuba", PR: "Porto Rico", CA: "Canadá", GB: "Reino Unido",
+  IE: "Irlanda", FR: "França", DE: "Alemanha", IT: "Itália", NL: "Holanda", BE: "Bélgica",
+  CH: "Suíça", AT: "Áustria", PL: "Polônia", SE: "Suécia", NO: "Noruega", DK: "Dinamarca",
+  FI: "Finlândia", CZ: "Tchéquia", HU: "Hungria", RO: "Romênia", GR: "Grécia", TR: "Turquia",
+  RU: "Rússia", UA: "Ucrânia", IL: "Israel", AE: "Emirados Árabes", SA: "Arábia Saudita",
+  EG: "Egito", ZA: "África do Sul", NG: "Nigéria", KE: "Quênia", MA: "Marrocos", AO: "Angola",
+  MZ: "Moçambique", IN: "Índia", PK: "Paquistão", BD: "Bangladesh", CN: "China", JP: "Japão",
+  KR: "Coreia do Sul", ID: "Indonésia", PH: "Filipinas", VN: "Vietnã", TH: "Tailândia",
+  MY: "Malásia", SG: "Singapura", AU: "Austrália", NZ: "Nova Zelândia", HN: "Honduras",
+  SV: "El Salvador", NI: "Nicarágua", JM: "Jamaica", IS: "Islândia",
+};
+const COUNTRY_ALIASES: Record<string, string> = {};
+for (const [code, name] of Object.entries(COUNTRY_NAMES)) {
+  COUNTRY_ALIASES[code] = code;
+  COUNTRY_ALIASES[name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase()] = code;
+}
+Object.assign(COUNTRY_ALIASES, {
+  BRAZIL: "BR", BRASIL: "BR", SPAIN: "ES", ESPANA: "ES", "UNITED STATES": "US", USA: "US",
+  "ESTADOS UNIDOS": "US", MEXICO: "MX", COLOMBIA: "CO", "UNITED KINGDOM": "GB", ENGLAND: "GB",
+  GERMANY: "DE", ALEMANIA: "DE", FRANCE: "FR", FRANCIA: "FR", ITALY: "IT", ITALIA: "IT",
+  NETHERLANDS: "NL", "SOUTH AFRICA": "ZA", JAPAN: "JP", JAPON: "JP", CHINA: "CN", INDIA: "IN",
+  AUSTRALIA: "AU", CANADA: "CA", ARGENTINA: "AR", CHILE: "CL", PERU: "PE", PORTUGAL: "PT",
+});
+function countryCode(raw: string): string | null {
+  const key = raw.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+  return COUNTRY_ALIASES[key] ?? (COUNTRY_COORDS[key] ? key : null);
+}
+// Continentes simplificados (lon/lat) só para pontilhar o mapa.
+const LAND_POLYGONS: [number, number][][] = [
+  // América do Norte
+  [[-168,66],[-140,70],[-125,71],[-110,68],[-95,69],[-85,66],[-80,73],[-70,62],[-65,50],[-55,47],[-65,44],[-70,42],[-74,39],[-76,35],[-80,32],[-81,26],[-84,30],[-89,29],[-94,29],[-97,26],[-97,22],[-94,18],[-90,21],[-87,21],[-88,16],[-83,9],[-79,9],[-83,15],[-90,14],[-95,16],[-102,18],[-105,20],[-110,24],[-114,29],[-117,33],[-122,37],[-124,46],[-130,54],[-145,60],[-160,58],[-168,66]],
+  // América do Sul
+  [[-79,9],[-72,12],[-64,10],[-52,5],[-50,0],[-44,-3],[-35,-8],[-39,-15],[-40,-22],[-48,-26],[-52,-33],[-58,-39],[-65,-41],[-65,-45],[-67,-50],[-69,-54],[-71,-54],[-74,-50],[-73,-44],[-73,-37],[-72,-30],[-70,-20],[-70,-15],[-75,-15],[-79,-8],[-81,-4],[-80,1],[-77,4],[-79,9]],
+  // Europa
+  [[-9,37],[-9,43],[-2,44],[-5,48],[0,49],[5,53],[8,55],[8,57],[18,56],[21,60],[25,66],[30,70],[45,68],[55,68],[60,65],[50,60],[40,55],[30,50],[28,45],[23,40],[19,42],[15,38],[16,40],[12,44],[8,44],[3,43],[0,39],[-2,37],[-9,37]],
+  // África
+  [[-17,15],[-10,31],[0,36],[10,37],[20,32],[30,31],[35,28],[40,20],[43,12],[51,12],[48,5],[40,-5],[40,-15],[36,-22],[32,-29],[20,-35],[17,-32],[14,-22],[12,-15],[9,-1],[9,4],[-8,4],[-13,8],[-17,15]],
+  // Ásia
+  [[30,70],[60,69],[90,75],[120,73],[150,70],[170,66],[178,65],[162,60],[156,51],[142,50],[140,40],[129,33],[122,30],[120,22],[108,12],[104,6],[100,7],[98,16],[92,21],[88,22],[80,13],[77,8],[72,20],[66,25],[57,27],[50,29],[48,30],[43,35],[36,36],[30,46],[28,55],[30,70]],
+  // Oceania
+  [[113,-22],[114,-28],[115,-34],[118,-35],[124,-33],[130,-32],[136,-35],[140,-38],[145,-38],[150,-37],[153,-30],[153,-25],[150,-22],[146,-19],[142,-11],[142,-14],[136,-15],[132,-11],[126,-14],[122,-17],[117,-20],[113,-22]],
+  [[167,-45],[172,-41],[174,-37],[176,-38],[174,-41],[169,-46],[167,-45]],
+  // Groenlândia
+  [[-58,64],[-45,60],[-32,68],[-22,70],[-25,76],[-45,80],[-60,76],[-58,64]],
+];
+function SalesGlobe({ rows, hideValues }: { rows: { name: string; sales: number; revenueUsd: number }[]; hideValues?: boolean }) {
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const proj = (lat: number, lon: number): [number, number] => [((lon + 180) / 360) * 720, ((90 - lat) / 180) * 360];
+  const byCode = new Map<string, { code: string; sales: number; revenueUsd: number }>();
+  const unknown: typeof rows = [];
+  for (const r of rows) {
+    const code = r.name && r.name !== "N/A" ? countryCode(r.name) : null;
+    if (!code || r.sales <= 0) { if (r.sales > 0) unknown.push(r); continue; }
+    const cur = byCode.get(code) ?? { code, sales: 0, revenueUsd: 0 };
+    cur.sales += r.sales; cur.revenueUsd += r.revenueUsd; byCode.set(code, cur);
+  }
+  const points = [...byCode.values()].sort((a, b) => b.sales - a.sales);
+  const max = Math.max(1, ...points.map((p) => p.sales));
+  const total = points.reduce((a, p) => a + p.sales, 0) + unknown.reduce((a, r) => a + r.sales, 0);
+  return (
+    <div className="mt-2 overflow-hidden rounded-xl bg-slate-900 p-2 text-white">
+      <svg viewBox="0 0 720 360" className="w-full" role="img" aria-label="Mapa-múndi com países das vendas">
+        <defs>
+          <pattern id={`dots-${uid}`} width="9" height="9" patternUnits="userSpaceOnUse">
+            <circle cx="2" cy="2" r="1.7" fill="#475569" />
+          </pattern>
+          <clipPath id={`land-${uid}`}>
+            {LAND_POLYGONS.map((poly, i) => (
+              <polygon key={i} points={poly.map(([lon, lat]) => proj(lat, lon).join(",")).join(" ")} />
+            ))}
+          </clipPath>
+        </defs>
+        <rect width="720" height="360" fill="#0f172a" />
+        <rect width="720" height="360" fill={`url(#dots-${uid})`} clipPath={`url(#land-${uid})`} />
+        {points.map((p) => {
+          const [lat, lon] = COUNTRY_COORDS[p.code];
+          const [x, y] = proj(lat, lon);
+          const r = 5 + 9 * Math.sqrt(p.sales / max);
+          return (
+            <g key={p.code}>
+              <title>{`${COUNTRY_NAMES[p.code] ?? p.code}: ${p.sales} venda(s)`}</title>
+              <circle cx={x} cy={y} r={r} fill="#f97316" opacity="0.35">
+                <animate attributeName="r" values={`${r};${r + 9};${r}`} dur="1.8s" repeatCount="indefinite" />
+                <animate attributeName="opacity" values="0.45;0.05;0.45" dur="1.8s" repeatCount="indefinite" />
+              </circle>
+              <circle cx={x} cy={y} r={Math.max(3.5, r * 0.55)} fill="#fb923c" stroke="#fff7ed" strokeWidth="1.5" />
+              {!hideValues && (
+                <text x={x} y={y - r - 5} textAnchor="middle" fontSize="13" fontWeight="700" fill="#fdba74">
+                  {p.sales}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+      {total === 0 ? (
+        <p className="px-1 pb-1 text-xs text-slate-400">Aguardando vendas — quando sair uma venda, a bolinha aparece no país do comprador.</p>
+      ) : (
+        <div className="space-y-1 px-1 pb-1">
+          {points.map((p) => (
+            <div key={p.code} className="flex items-center gap-2 text-xs">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-orange-400" />
+              <span className="font-medium">{COUNTRY_NAMES[p.code] ?? p.code}</span>
+              <span className="text-slate-400">{p.code}</span>
+              <span className="ml-auto">{hideValues ? "••••" : `${p.sales} venda(s) · ${usd(p.revenueUsd)}`}</span>
+            </div>
+          ))}
+          {unknown.map((r) => (
+            <div key={r.name} className="flex items-center gap-2 text-xs text-slate-400">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-slate-500" />
+              <span>{r.name === "N/A" ? "País não informado" : r.name}</span>
+              <span className="ml-auto">{hideValues ? "••••" : `${r.sales} venda(s) · ${usd(r.revenueUsd)}`}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
   const [tab, setTab] = useState<Tab>("resumo");
   const [dashboard, setDashboard] = useState<"fatias" | "principal">("fatias");
@@ -156,6 +305,8 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
   const [crudError, setCrudError] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<Record<string, unknown> | null>(null);
   const [showCustomize, setShowCustomize] = useState(false);
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const [dragOverKey, setDragOverKey] = useState<string | null>(null);
   const [showFunnelColor, setShowFunnelColor] = useState(false);
   const [funnelColorSnapshot, setFunnelColorSnapshot] = useState<{ from: string; to: string } | null>(null);
   const [layoutSnapshot, setLayoutSnapshot] = useState<typeof resumoLayout | null>(null);
@@ -449,6 +600,14 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
       [arr[i], arr[j]] = [arr[j], arr[i]];
       saveResumoLayout({ ...resumoLayout, [dashboard]: arr });
     };
+    const reorderCard = (fromKey: string, toKey: string) => {
+      if (fromKey === toKey) return;
+      const arr = [...selectedKeys];
+      const from = arr.indexOf(fromKey); const to = arr.indexOf(toKey);
+      if (from < 0 || to < 0) return;
+      arr.splice(from, 1); arr.splice(to, 0, fromKey);
+      saveResumoLayout({ ...resumoLayout, [dashboard]: arr });
+    };
     const toggleCard = (key: string) => {
       const arr = selectedKeys.includes(key) ? selectedKeys.filter((k) => k !== key) : [...selectedKeys, key];
       saveResumoLayout({ ...resumoLayout, [dashboard]: arr });
@@ -541,7 +700,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
         case "vendasFonte": return listWidget(data.bySource.map((x) => ({ name: x.name, sales: x.sales, revenueUsd: x.revenueUsd })), "Sem UTM no período.");
         case "vendasSrc": return listWidget(data.bySrc ?? [], "Sem src no período.");
         case "vendasPosicionamento": return listWidget(data.byPlacement ?? [], "Sem posicionamento (utm_content) no período.");
-        case "vendasPais": return listWidget(data.byCountry ?? [], "N/A — país vem no webhook.");
+        case "vendasPais": return <SalesGlobe rows={data.byCountry ?? []} hideValues={resumoLayout.hideValues} />;
         case "vendasHorario": return hourBars(data.byHour.filter((h) => h.hour % 2 === 0).map((h) => ({ label: `${h.hour}h`, value: h.sales, display: `${h.sales} venda(s)` })));
         case "lucroHorario": return (<>{hourBars(data.byHour.filter((h) => h.hour % 2 === 0).map((h) => {
             const v = h.revenueUsd * COTACAO_USD_BRL - spendPerHour * 2;
@@ -568,7 +727,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
           <Card className="space-y-3 border-primary/40 p-4">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-semibold">Você está editando esse dashboard para: Desktop</h3>
-              <span className="text-xs text-muted-foreground">{dashboard === "fatias" ? "FATIAS DE BOLO 01" : "Principal"} \u00b7 adicione, remova e reordene os cartões.</span>
+              <span className="text-xs text-muted-foreground">{dashboard === "fatias" ? "FATIAS DE BOLO 01" : "Principal"} \u00b7 adicione, remova e arraste os cards abaixo para movimentar.</span>
               <span className="ml-auto flex flex-wrap gap-1.5">
                 <Button size="sm" variant="outline" onClick={() => saveResumoLayout({ ...resumoLayout, [dashboard]: DEFAULT_CARDS })}>
                   <RotateCcw className="mr-1 h-4 w-4" />Redefinir</Button>
@@ -590,8 +749,13 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
               <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">No seu Resumo ({selectedKeys.length})</div>
               <div className="flex flex-wrap gap-1.5">
                 {cards.map((c, i) => (
-                  <span key={c.key} className="flex items-center gap-1 rounded-full border bg-primary/10 px-2 py-1 text-xs font-medium">
-                    {c.label}
+                  <span key={c.key} draggable
+                    onDragStart={(e) => { setDragKey(c.key); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", c.key); }}
+                    onDragEnd={() => { setDragKey(null); setDragOverKey(null); }}
+                    onDragOver={(e) => { e.preventDefault(); setDragOverKey(c.key); }}
+                    onDrop={(e) => { e.preventDefault(); const from = e.dataTransfer.getData("text/plain") || dragKey; if (from) reorderCard(from, c.key); setDragKey(null); setDragOverKey(null); }}
+                    className={`flex cursor-grab items-center gap-1 rounded-full border bg-primary/10 px-2 py-1 text-xs font-medium active:cursor-grabbing ${dragKey === c.key ? "opacity-40" : ""} ${dragOverKey === c.key && dragKey !== c.key ? "ring-2 ring-primary" : ""}`}>
+                    <GripVertical className="h-3.5 w-3.5 text-muted-foreground" />{c.label}
                     <button type="button" aria-label={`Mover ${c.label} para trás`} disabled={i === 0} onClick={() => moveCard(c.key, -1)} className="disabled:opacity-30"><ChevronUp className="h-3.5 w-3.5 -rotate-90" /></button>
                     <button type="button" aria-label={`Mover ${c.label} para frente`} disabled={i === cards.length - 1} onClick={() => moveCard(c.key, 1)} className="disabled:opacity-30"><ChevronDown className="h-3.5 w-3.5 -rotate-90" /></button>
                     <button type="button" aria-label={`Remover ${c.label}`} onClick={() => toggleCard(c.key)}><Trash2 className="h-3.5 w-3.5 text-red-500" /></button>
@@ -621,12 +785,22 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
         )}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {cards.map((c, i) => (
-            <Card key={c.key} className={`relative border-l-4 p-4 ${accent} ${c.kind === "widget" ? "col-span-2" : ""}`} style={{ animation: `card-in .5s ${i * 60}ms both` }}>
+            <Card key={c.key}
+              draggable={showCustomize}
+              onDragStart={(e) => { setDragKey(c.key); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", c.key); }}
+              onDragEnd={() => { setDragKey(null); setDragOverKey(null); }}
+              onDragOver={(e) => { if (showCustomize) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setDragOverKey(c.key); } }}
+              onDrop={(e) => { e.preventDefault(); const from = e.dataTransfer.getData("text/plain") || dragKey; if (from) reorderCard(from, c.key); setDragKey(null); setDragOverKey(null); }}
+              className={`relative border-l-4 p-4 ${accent} ${c.key === "vendasPais" ? "col-span-2 lg:col-span-4" : c.kind === "widget" ? "col-span-2" : ""} ${showCustomize ? "cursor-grab ring-1 ring-dashed ring-primary/40 active:cursor-grabbing" : ""} ${dragKey === c.key ? "opacity-40" : ""} ${dragOverKey === c.key && dragKey !== c.key ? "ring-2 ring-primary" : ""}`}
+              style={{ animation: `card-in .5s ${i * 60}ms both` }}>
+              {showCustomize && (
+                <span className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                  <GripVertical className="h-3.5 w-3.5" />arraste</span>)}
               {showCustomize && (
                 <button type="button" aria-label={`Remover ${c.label}`} onClick={() => toggleCard(c.key)}
                   className="absolute right-2 top-2 rounded-full bg-red-500/15 p-1 text-red-600 hover:bg-red-500/25">
                   <Trash2 className="h-3.5 w-3.5" /></button>)}
-              <div className="text-xs uppercase tracking-wide text-muted-foreground">{c.label}</div>
+              <div className={`text-xs uppercase tracking-wide text-muted-foreground ${showCustomize ? "pl-16" : ""}`}>{c.label}</div>
               {c.kind === "widget" ? renderWidget(c.key) : (<>
                 <div className="text-xl font-bold">{resumoLayout.hideValues ? "\u2022\u2022\u2022\u2022" : <CountUp value={c.value} format={c.format} />}</div>
                 <div className="text-xs text-muted-foreground">{resumoLayout.hideValues ? "" : c.sub}</div></>)}
@@ -890,7 +1064,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
           {counts.map((c) => (
             <Card key={c.label} className="p-4">
-              <div className="text-xs uppercase tracking-wide text-muted-foreground">{c.label}</div>
+              <div className={`text-xs uppercase tracking-wide text-muted-foreground ${showCustomize ? "pl-16" : ""}`}>{c.label}</div>
               <div className="text-2xl font-bold">{c.value}</div>
             </Card>
           ))}

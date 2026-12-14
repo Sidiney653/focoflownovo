@@ -117,7 +117,7 @@ export function parseHotmartWebhook(body: unknown): HotmartEventRow | null {
     buyer_name: str(buyer.name, 160),
     buyer_email_masked: maskEmail(str(buyer.email)),
     payment_type: str(payment.type, 40)?.toUpperCase() ?? str(purchase.payment_type, 40)?.toUpperCase() ?? null,
-    country: str(buyerAddress.country, 60) ?? str(buyer.country, 60) ?? null,
+    country: str(buyerAddress.country, 60) ?? str(buyerAddress.country_iso, 60) ?? str(buyerAddress.country_code, 60) ?? str(buyer.country, 60) ?? str(buyer.country_iso, 60) ?? str(purchase.country, 60) ?? null,
     ...parseUtms(sck, source),
     sck,
     is_test: /TEST/i.test(eventType) || /^TEST/i.test(transaction),
