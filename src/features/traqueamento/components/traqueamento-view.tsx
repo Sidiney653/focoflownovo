@@ -50,7 +50,7 @@ interface EventRow {
 }
 interface ProductAgg { product: string; kind: ProductKind; sales: number; revenueUsd: number }
 interface DataPayload {
-  ok: boolean; source: string; tokenConfigured: boolean; configTablesReady: boolean;
+  ok: boolean; source: string; metaError?: string | null; linkedAccounts?: {id:string;name:string}[]; linkedCampaigns?: {id:string;accountId:string;name:string}[]; tokenConfigured: boolean; configTablesReady: boolean;
   taxRate: number; usdBrl: number; from: string; to: string;
   totals: {
     revenueUsd: number; revenueBrl: number; sales: number; spend: number; tax: number;
@@ -421,7 +421,8 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
           Lucro = faturamento Hotmart − gasto − imposto Meta ({pct(taxRate)})
           {t.extraFees ? ` − taxas ${brl(t.extraFees)}` : ""}{t.productCosts ? ` − custo de produtos ${brl(t.productCosts)}` : ""}
           {t.expenses ? ` − despesas ${brl(t.expenses)}` : ""}. Cotação R$ {COTACAO_USD_BRL.toFixed(2)}/US$.
-          {data.source === "fallback" ? " Gasto dos dados gravados (conecte o Meta para ao vivo)." : " Gasto ao vivo do Meta."}
+          {data.source === "fallback" ? ` Gasto dos dados gravados${data.metaError ? ` — Meta: ${data.metaError}` : ""}.` : " Gasto ao vivo do Meta (campanhas vinculadas)."}
+          {data.linkedCampaigns?.length ? ` Vinculadas: ${data.linkedCampaigns.map((c) => c.name).join(" · ")}.` : " Sem campanhas do Meta vinculadas."}
         </p>
       </div>
     );
