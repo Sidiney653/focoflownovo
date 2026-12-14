@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { APPROVED_EVENTS, IC_EVENTS } from "@/lib/traqueamento/hotmart";
-import { classifyProduct, FATIAS_PRESET } from "@/lib/traqueamento/preset";
+import { classifyProduct, DASHBOARD_META_LINKS, FATIAS_PRESET } from "@/lib/traqueamento/preset";
 import { META_TAX_RATE, fetchMetaRows, metaToken } from "@/lib/traqueamento/meta";
 import { COTACAO_USD_BRL } from "@/lib/trafego/seed-mes-2026-12";
 
@@ -79,16 +79,31 @@ export async function GET(request: NextRequest) {
   let pageViews = traffic.reduce((a, t) => a + (Number(t.page_views) || 0), 0);
   let trafficIc = traffic.reduce((a, t) => a + (Number(t.ic) || 0), 0);
   let source: "meta" | "fallback" = "fallback";
-  if (metaToken() && ["hoje", "ontem", "7d", "30d"].includes(period)) {
+  let metaError: string | null = metaToken() ? null : "META_ACCESS_TOKEN não configurado na Vercel";
+  // Vínculo dashboard->campanhas: tabela 0029 se existir, senão preset.
+  const link = DASHBOARD_META_LINKS[dashboard];
+  let linkedCampaigns: { id: string; accountId: string; name: string }[] =
+    link.campaigns.map((c) => ({ ...c }));
+  const { data: dbLinks } = await supabase.from("tracking_dashboard_campaigns")
+    .select("account_id,campaign_id,campaign_name")
+    .eq("workspace_id", workspaceId).eq("dashboard", link.dashboard).eq("active", true);
+  if (dbLinks?.length) linkedCampaigns = dbLinks.map((r) => ({
+    id: String(r.campaign_id), accountId: String(r.account_id), name: String(r.campaign_name ?? ""),
+  }));
+  const linkedAccounts = [...new Map(linkedCampaigns.map((c) => [c.accountId,
+    link.accounts.find((a) => a.id === c.accountId) ?? { id: c.accountId, name: `Conta ${c.accountId}` }])).values()];
+  if (metaToken() && ["hoje", "ontem", "7d", "30d", "mes"].includes(period)) {
     try {
-      const accountIds = dashboard === "fatias" ? [FATIAS_PRESET.accountId] : ["1666047994959738", "1933373371372136"];
-      const rows = await fetchMetaRows("account", period, accountIds);
+      const accountIds = linkedAccounts.map((a) => a.id);
+      const all = await fetchMetaRows("campaign", period === "mes" ? "esse_mes" : period, accountIds);
+      const ids = new Set(linkedCampaigns.map((c) => c.id));
+      const rows = all.filter((r) => ids.has(r.id));
       spend = rows.reduce((a, r) => a + r.spend, 0);
       clicks = rows.reduce((a, r) => a + r.clicks, 0);
       pageViews = rows.reduce((a, r) => a + r.pageViews, 0);
       trafficIc = 0;
-      source = "meta";
-    } catch { /* mantém fallback rotulado */ }
+      source = "meta"; metaError = null;
+    } catch (e) { metaError = e instanceof Error ? e.message : "Erro no Meta"; }
   }
 
   const revenueUsd = sales.reduce((a, s) => a + (Number(s.revenue_usd) || 0), 0);
@@ -212,7 +227,8 @@ export async function GET(request: NextRequest) {
   }
 
   return NextResponse.json({
-    ok: true, period, dashboard, from, to, source,
+    ok: true, period, dashboard, from, to, source, metaError,
+    linkedAccounts, linkedCampaigns,
     tokenConfigured: Boolean(metaToken()), configTablesReady,
     usdBrl: COTACAO_USD_BRL, taxRate,
     totals: {
