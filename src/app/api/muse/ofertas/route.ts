@@ -99,11 +99,17 @@ export async function GET(request: NextRequest) {
   }
   const workspaceId = await resolveWorkspace(admin, {});
   const [{ data: offers }, { data: excluded }] = await Promise.all([
-    admin.from("offers").select("id, name, link, ad_count, ads_started_on, origin")
-      .eq("workspace_id", workspaceId).eq("origin", "muse"),
+    admin.from("offers").select("id, name, link, sales_link, price, ad_count, ads_started_on, origin, approved, facebook_profile_url, created_at, updated_at")
+      .eq("workspace_id", workspaceId),
     admin.from("excluded_offers").select("link, name, excluded_at").eq("workspace_id", workspaceId),
   ]);
-  return NextResponse.json({ ok: true, ofertasDoClaude: offers ?? [], excluidas: excluded ?? [] });
+  const all = offers ?? [];
+  return NextResponse.json({
+    ok: true,
+    ofertasDoClaude: all.filter((o) => o.origin === "muse" && !o.approved),
+    ofertasAprovadas: all.filter((o) => o.approved),
+    excluidas: excluded ?? [],
+  });
 }
 
 export async function POST(request: NextRequest) {
