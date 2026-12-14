@@ -57,12 +57,15 @@ interface DataPayload {
     clicks: number; pageViews: number; ic: number; pending: number; refunded: number;
     chargebacks: number; cancelled: number; approvedEvents: number; extraFees: number;
     impressions?: number; reach?: number; viewContent?: number; pixelPageViews?: number; pixelIc?: number;
+    leads?: number; grossUsd?: number; refundedUsd?: number; chargebackUsd?: number;
     productCosts: number; expenses: number; profit: number; roas: number; roi: number;
     margin: number; cpa: number | null; ticketUsd: number | null; approvalRate: number | null;
   };
   byProduct: ProductAgg[]; bumps: ProductAgg[]; upsell: ProductAgg[];
   bySource: { name: string; sales: number; revenueUsd: number; pending: number }[];
   byPayment?: { name: string; sales: number; revenueUsd: number }[];
+  bySrc?: { name: string; sales: number; revenueUsd: number }[];
+  byPlacement?: { name: string; sales: number; revenueUsd: number }[];
   byCountry?: { name: string; sales: number; revenueUsd: number }[];
   byWeekday?: { name: string; sales: number; revenueUsd: number }[];
   pixelEvents?: Record<string, unknown>[];
@@ -150,6 +153,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
   const [crudError, setCrudError] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<Record<string, unknown> | null>(null);
   const [showCustomize, setShowCustomize] = useState(false);
+  const [layoutSnapshot, setLayoutSnapshot] = useState<typeof resumoLayout | null>(null);
   const [resumoLayout, setResumoLayout] = useState<{ fatias?: string[]; principal?: string[]; accent?: string; hideValues?: boolean }>(() => {
     try { return JSON.parse(localStorage.getItem("traq-resumo-layout") || "{}"); } catch { return {}; }
   });
@@ -312,7 +316,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
     const upsellAgg = data.upsell.reduce((a, b) => ({ sales: a.sales + b.sales, revenueUsd: a.revenueUsd + b.revenueUsd }), { sales: 0, revenueUsd: 0 });
     const int = (n: number) => String(Math.round(n));
     const intLocale = (n: number) => Math.round(n).toLocaleString("pt-BR");
-    interface ResumoCard { key: string; label: string; group: string; value: number; format: (n: number) => string; sub: string }
+    interface ResumoCard { key: string; label: string; group: string; value: number; format: (n: number) => string; sub: string; kind?: "metric" | "widget" }
     const ALL_CARDS: ResumoCard[] = [
       { key: "faturamento", label: "Faturamento líquido", group: "Financeiro", value: t.revenueUsd, format: (n) => usd(n), sub: `\u2248 ${brl(t.revenueBrl)}` },
       { key: "faturamentoBrl", label: "Faturamento (R$)", group: "Financeiro", value: t.revenueBrl, format: brl, sub: usd(t.revenueUsd) },
@@ -354,6 +358,49 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
       { key: "bumpsValor", label: "Order bumps (valor)", group: "Order bump / Upsell", value: bumpsAgg.revenueUsd, format: (n) => usd(n), sub: `${bumpsAgg.sales} venda(s)` },
       { key: "upsellQtd", label: "Upsell/downsell (qtd)", group: "Order bump / Upsell", value: upsellAgg.sales, format: int, sub: usd(upsellAgg.revenueUsd) },
       { key: "upsellValor", label: "Upsell/downsell (valor)", group: "Order bump / Upsell", value: upsellAgg.revenueUsd, format: (n) => usd(n), sub: `${upsellAgg.sales} venda(s)` },
+      // ---- Utmify: Metas ----
+      { key: "metaFaturamento", label: "Metas Diárias / Faturamento Líquido", group: "Metas", value: 0, format: brl, sub: "", kind: "widget" },
+      { key: "metaLucro", label: "Metas Diárias / Lucro", group: "Metas", value: 0, format: brl, sub: "", kind: "widget" },
+      // ---- Utmify: Geral ----
+      { key: "faturamentoBruto", label: "Faturamento Bruto", group: "Geral", value: t.grossUsd ?? t.revenueUsd, format: (n) => usd(n), sub: `\u2248 ${brl((t.grossUsd ?? t.revenueUsd) * COTACAO_USD_BRL)} antes de reembolsos` },
+      { key: "vendasProduto", label: "Vendas / Produto", group: "Geral", value: 0, format: int, sub: "", kind: "widget" },
+      { key: "reembolsadas", label: "Vendas Reembolsadas", group: "Geral", value: t.refunded, format: int, sub: usd(t.refundedUsd ?? 0) },
+      { key: "vendasChargeback", label: "Vendas chargeback", group: "Geral", value: t.chargebacks, format: int, sub: usd(t.chargebackUsd ?? 0) },
+      { key: "devolvidas", label: "Vendas devolvidas", group: "Geral", value: t.refunded + t.chargebacks, format: int, sub: "reembolsos + chargebacks" },
+      { key: "taxaReembolso", label: "Taxa de Reembolso", group: "Geral", value: (div(t.refunded, t.sales + t.refunded) ?? 0) * 100, format: (n) => `${num2(n)}%`, sub: "reembolsadas \u00f7 vendas" },
+      { key: "chargebackValor", label: "Chargeback (valor)", group: "Geral", value: t.chargebackUsd ?? 0, format: (n) => usd(n), sub: `${t.chargebacks} caso(s)` },
+      { key: "arpu", label: "ARPU", group: "Geral", value: div(t.revenueUsd, t.sales) ?? 0, format: (n) => (t.sales ? usd(n) : "N/A"), sub: "receita por comprador" },
+      { key: "vendasPagamento", label: "Vendas / Pagamento", group: "Geral", value: 0, format: int, sub: "", kind: "widget" },
+      { key: "faturamentoProduto", label: "Faturamento / Produto", group: "Geral", value: 0, format: int, sub: "", kind: "widget" },
+      { key: "vendasFonte", label: "Vendas / Fonte", group: "Geral", value: 0, format: int, sub: "", kind: "widget" },
+      { key: "vendasSrc", label: "Vendas / Src", group: "Geral", value: 0, format: int, sub: "", kind: "widget" },
+      { key: "vendasPosicionamento", label: "Vendas / Posicionamento", group: "Geral", value: 0, format: int, sub: "", kind: "widget" },
+      { key: "gastosAdicionais", label: "Gastos adicionais", group: "Geral", value: t.expenses + t.extraFees, format: brl, sub: "despesas + taxas extras" },
+      { key: "leads", label: "Leads", group: "Geral", value: t.leads ?? 0, format: int, sub: "evento Lead do pixel" },
+      { key: "custoLead", label: "Custo por Lead", group: "Geral", value: div(t.spend, t.leads ?? 0) ?? 0, format: (n) => ((t.leads ?? 0) ? brl(n) : "N/A"), sub: "gasto \u00f7 leads" },
+      // ---- Utmify: Gráficos Avançados ----
+      { key: "vendasPais", label: "Vendas / País", group: "Gráficos Avançados", value: 0, format: int, sub: "", kind: "widget" },
+      { key: "vendasHorario", label: "Vendas / Horário", group: "Gráficos Avançados", value: 0, format: int, sub: "", kind: "widget" },
+      { key: "lucroHorario", label: "Lucro / Horário", group: "Gráficos Avançados", value: 0, format: int, sub: "", kind: "widget" },
+      { key: "vendasDia", label: "Vendas / Dia", group: "Gráficos Avançados", value: 0, format: int, sub: "", kind: "widget" },
+      { key: "funilConversao", label: "Funil de Conversão", group: "Gráficos Avançados", value: 0, format: int, sub: "", kind: "widget" },
+      { key: "fatInvLucroHora", label: "Faturamento x Investimento x Lucro por Hora", group: "Gráficos Avançados", value: 0, format: int, sub: "", kind: "widget" },
+      // ---- Utmify: Impostos ----
+      { key: "impostoGeral", label: "Imposto", group: "Impostos", value: t.extraFees, format: brl, sub: "taxas/impostos cadastrados" },
+      { key: "impostoMeta", label: "Imposto Meta Ads", group: "Impostos", value: t.tax, format: brl, sub: `${num2(taxRate * 100)}% do gasto` },
+      { key: "impostoTotal", label: "Imposto Total", group: "Impostos", value: t.tax + t.extraFees, format: brl, sub: "Meta + taxas cadastradas" },
+      { key: "taxas", label: "Taxas", group: "Impostos", value: t.extraFees, format: brl, sub: "aba Taxas" },
+      // ---- Utmify: WhatsApp (sem integração ainda: 0 honesto) ----
+      { key: "whatsConversas", label: "Conversas (WhatsApp)", group: "WhatsApp", value: 0, format: int, sub: "sem integração WhatsApp ainda" },
+      { key: "whatsCustoConversa", label: "Custo por Conversa", group: "WhatsApp", value: 0, format: () => "\u2014", sub: "sem integração WhatsApp ainda" },
+      { key: "whatsCustoLead", label: "Custo por Lead (WhatsApp)", group: "WhatsApp", value: 0, format: () => "\u2014", sub: "sem integração WhatsApp ainda" },
+      // ---- Utmify: Recorrência (sem assinaturas: 0 honesto) ----
+      { key: "mrr", label: "MRR", group: "Recorrência", value: 0, format: brl, sub: "sem produto recorrente" },
+      { key: "arr", label: "ARR", group: "Recorrência", value: 0, format: brl, sub: "sem produto recorrente" },
+      { key: "arpuRecorrencia", label: "ARPU Recorrência", group: "Recorrência", value: 0, format: () => "\u2014", sub: "sem assinantes" },
+      { key: "churn", label: "Taxa Churn", group: "Recorrência", value: 0, format: () => "\u2014", sub: "sem assinantes" },
+      { key: "takeRate", label: "Take Rate Plano", group: "Recorrência", value: 0, format: () => "\u2014", sub: "sem plano recorrente" },
+      { key: "assinantes", label: "Assinantes Ativos", group: "Recorrência", value: 0, format: int, sub: "sem produto recorrente" },
     ];
     const DEFAULT_CARDS = ["faturamento", "gasto", "lucro", "roas", "vendas", "cpa", "pendentes", "aprovacao"];
     const selectedKeys = (resumoLayout[dashboard]?.length ? resumoLayout[dashboard]! : DEFAULT_CARDS)
@@ -383,16 +430,94 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
     const maxFunnel = Math.max(1, ...funnel.map((f) => f.value));
     const goalRev = Number(prefs?.daily_goal_revenue) || 0;
     const goalProfit = Number(prefs?.daily_goal_profit) || 0;
+
+    const listWidget = (rows: { name: string; sales: number; revenueUsd: number }[], empty: string) => (
+      <div className="mt-2 space-y-1">
+        {rows.length === 0 && <p className="text-xs text-muted-foreground">{empty}</p>}
+        {rows.slice(0, 8).map((r) => {
+          const max = Math.max(1, ...rows.map((x) => x.sales));
+          return (
+            <div key={r.name} className="text-xs">
+              <div className="flex justify-between gap-2"><span className="truncate font-medium">{r.name}</span>
+                <span>{r.sales} venda(s) · <strong>{usd(r.revenueUsd)}</strong></span></div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                <div className="h-full rounded-full bg-primary" style={{ width: `${(r.sales / max) * 100}%` }} /></div>
+            </div>); })}
+      </div>);
+    const hourBars = (vals: { label: string; value: number; display: string }[]) => {
+      const max = Math.max(1, ...vals.map((v) => Math.abs(v.value)));
+      return (
+        <div className="mt-2 flex h-24 items-end gap-1">
+          {vals.map((v) => (
+            <div key={v.label} className="flex flex-1 flex-col items-center gap-1" title={`${v.label}: ${v.display}`}>
+              <div className={`w-full rounded-t ${v.value < 0 ? "bg-red-500" : "bg-primary"}`}
+                style={{ height: `${Math.max(3, (Math.abs(v.value) / max) * 72)}px` }} />
+              <span className="text-[9px] text-muted-foreground">{v.label}</span>
+            </div>))}
+        </div>);
+    };
+    const spendPerHour = t.spend / 24;
+    const renderWidget = (key: string) => {
+      switch (key) {
+        case "metaFaturamento": return goalRev > 0
+          ? <div className="mt-2"><GoalBar label={`${brl(t.revenueBrl)} de ${brl(goalRev)}`} ratio={t.revenueBrl / goalRev} /></div>
+          : <p className="mt-2 text-xs text-muted-foreground">Defina a meta diária de faturamento na aba Taxas.</p>;
+        case "metaLucro": return goalProfit > 0
+          ? <div className="mt-2"><GoalBar label={`${brl(t.profit)} de ${brl(goalProfit)}`} ratio={t.profit / goalProfit} /></div>
+          : <p className="mt-2 text-xs text-muted-foreground">Defina a meta diária de lucro na aba Taxas.</p>;
+        case "vendasProduto": return listWidget(data.byProduct.map((x) => ({ name: x.product, sales: x.sales, revenueUsd: x.revenueUsd })), "Sem vendas no período.");
+        case "faturamentoProduto": return listWidget([...data.byProduct].sort((a, b) => b.revenueUsd - a.revenueUsd).map((x) => ({ name: x.product, sales: x.sales, revenueUsd: x.revenueUsd })), "Sem faturamento no período.");
+        case "vendasPagamento": return listWidget(data.byPayment ?? [], "N/A — pagamento vem no webhook.");
+        case "vendasFonte": return listWidget(data.bySource.map((x) => ({ name: x.name, sales: x.sales, revenueUsd: x.revenueUsd })), "Sem UTM no período.");
+        case "vendasSrc": return listWidget(data.bySrc ?? [], "Sem src no período.");
+        case "vendasPosicionamento": return listWidget(data.byPlacement ?? [], "Sem posicionamento (utm_content) no período.");
+        case "vendasPais": return listWidget(data.byCountry ?? [], "N/A — país vem no webhook.");
+        case "vendasHorario": return hourBars(data.byHour.filter((h) => h.hour % 2 === 0).map((h) => ({ label: `${h.hour}h`, value: h.sales, display: `${h.sales} venda(s)` })));
+        case "lucroHorario": return (<>{hourBars(data.byHour.filter((h) => h.hour % 2 === 0).map((h) => {
+            const v = h.revenueUsd * COTACAO_USD_BRL - spendPerHour * 2;
+            return { label: `${h.hour}h`, value: v, display: brl(v) }; }))}
+          <p className="text-[10px] text-muted-foreground">Receita da hora − gasto do período dividido por hora.</p></>);
+        case "vendasDia": return hourBars(data.daily.slice(-14).map((d) => ({ label: d.date.slice(8), value: d.sales, display: `${d.date}: ${d.sales} venda(s)` })));
+        case "funilConversao": return (
+          <div className="mt-2 space-y-1.5">{funnel.map((f) => (
+            <div key={f.label}><div className="flex justify-between text-xs"><span>{f.label}</span><strong>{f.value}</strong></div>
+              <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary" style={{ width: `${(f.value / maxFunnel) * 100}%` }} /></div></div>))}
+          </div>);
+        case "fatInvLucroHora": return (
+          <div className="mt-2 space-y-1 text-xs">
+            {data.byHour.filter((h) => h.sales > 0 || h.revenueUsd > 0).map((h) => {
+              const rev = h.revenueUsd * COTACAO_USD_BRL;
+              return <div key={h.hour} className="flex justify-between border-b py-1 last:border-0">
+                <span className="font-medium">{h.hour}h</span><span>Fat. {brl(rev)}</span>
+                <span>Inv. {brl(spendPerHour)}</span><strong className={rev - spendPerHour < 0 ? "text-red-500" : "text-emerald-600"}>Lucro {brl(rev - spendPerHour)}</strong></div>; })}
+            {data.byHour.every((h) => h.sales === 0) && <p className="text-muted-foreground">Sem vendas por hora no período.</p>}
+          </div>);
+        default: return null;
+      }
+    };
     return (
       <div className="space-y-4">
         {showCustomize && (
           <Card className="space-y-3 border-primary/40 p-4">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="font-semibold">Personalizar Resumo \u2014 {dashboard === "fatias" ? "FATIAS DE BOLO 01" : "Principal"}</h3>
-              <span className="text-xs text-muted-foreground">Adicione, remova e reordene os cartões. Salva sozinho na sua conta.</span>
-              <Button size="sm" variant="outline" className="ml-auto" onClick={() => saveResumoLayout({ ...resumoLayout, [dashboard]: DEFAULT_CARDS })}>
-                <RotateCcw className="mr-1 h-4 w-4" />Restaurar padrão</Button>
-              <Button size="sm" onClick={() => setShowCustomize(false)}>Concluir</Button>
+              <h3 className="font-semibold">Você está editando esse dashboard para: Desktop</h3>
+              <span className="text-xs text-muted-foreground">{dashboard === "fatias" ? "FATIAS DE BOLO 01" : "Principal"} \u00b7 adicione, remova e reordene os cartões.</span>
+              <span className="ml-auto flex flex-wrap gap-1.5">
+                <Button size="sm" variant="outline" onClick={() => saveResumoLayout({ ...resumoLayout, [dashboard]: DEFAULT_CARDS })}>
+                  <RotateCcw className="mr-1 h-4 w-4" />Redefinir</Button>
+                <Button size="sm" variant="outline" onClick={() => downloadCsv(`resumo-${dashboard}.json`, [[JSON.stringify(resumoLayout)]])}>Exportar</Button>
+                <label className="inline-flex cursor-pointer items-center rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-muted">
+                  Importar
+                  <input type="file" accept=".json,application/json" className="hidden" onChange={async (e) => {
+                    const f = e.target.files?.[0]; if (!f) return;
+                    try { const parsed = JSON.parse((await f.text()).replace(/^"|"$/g, "").replace(/""/g, '"'));
+                      saveResumoLayout(parsed); toast.success("Layout importado."); }
+                    catch { toast.error("Arquivo de layout inválido."); }
+                  }} />
+                </label>
+                <Button size="sm" variant="outline" onClick={() => { if (layoutSnapshot) saveResumoLayout(layoutSnapshot); setShowCustomize(false); }}>Cancelar</Button>
+                <Button size="sm" onClick={() => { saveResumoLayout(resumoLayout); setShowCustomize(false); toast.success("Resumo salvo."); }}>Salvar</Button>
+              </span>
             </div>
             <div>
               <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">No seu Resumo ({selectedKeys.length})</div>
@@ -428,10 +553,15 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
         )}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {cards.map((c, i) => (
-            <Card key={c.key} className={`border-l-4 p-4 ${accent}`} style={{ animation: `card-in .5s ${i * 60}ms both` }}>
+            <Card key={c.key} className={`relative border-l-4 p-4 ${accent} ${c.kind === "widget" ? "col-span-2" : ""}`} style={{ animation: `card-in .5s ${i * 60}ms both` }}>
+              {showCustomize && (
+                <button type="button" aria-label={`Remover ${c.label}`} onClick={() => toggleCard(c.key)}
+                  className="absolute right-2 top-2 rounded-full bg-red-500/15 p-1 text-red-600 hover:bg-red-500/25">
+                  <Trash2 className="h-3.5 w-3.5" /></button>)}
               <div className="text-xs uppercase tracking-wide text-muted-foreground">{c.label}</div>
-              <div className="text-xl font-bold">{resumoLayout.hideValues ? "\u2022\u2022\u2022\u2022" : <CountUp value={c.value} format={c.format} />}</div>
-              <div className="text-xs text-muted-foreground">{resumoLayout.hideValues ? "" : c.sub}</div>
+              {c.kind === "widget" ? renderWidget(c.key) : (<>
+                <div className="text-xl font-bold">{resumoLayout.hideValues ? "\u2022\u2022\u2022\u2022" : <CountUp value={c.value} format={c.format} />}</div>
+                <div className="text-xs text-muted-foreground">{resumoLayout.hideValues ? "" : c.sub}</div></>)}
             </Card>
           ))}
         </div>
@@ -1250,7 +1380,7 @@ export function TraqueamentoView({ workspaceId }: { workspaceId: string }) {
                 saveResumoLayout({ ...resumoLayout, accent: next }); }}
               className="rounded-full p-1.5 hover:bg-white/15"><Palette className="h-5 w-5" /></button>
             <button type="button" title="Personalizar Resumo (adicionar métricas)" aria-label="Personalizar Resumo"
-              onClick={() => setShowCustomize((v) => !v)}
+              onClick={() => { if (!showCustomize) setLayoutSnapshot(resumoLayout); setShowCustomize((v) => !v); }}
               className={`rounded-full p-1.5 hover:bg-white/15 ${showCustomize ? "bg-white/20" : ""}`}><Pencil className="h-5 w-5" /></button>
           </span>
         </div>
