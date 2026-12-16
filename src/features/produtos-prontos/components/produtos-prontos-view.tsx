@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  Check, Cloud, CloudOff, ExternalLink, PackageCheck, Pencil, Plus, Trash2,
+  BookOpen, Check, Cloud, CloudOff, ExternalLink, Link2, PackageCheck, Pencil, Plus, Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -23,13 +23,20 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { createClient } from "@/lib/supabase/client";
 
 const LOCAL_KEY = "focoflow:produtos-prontos:v1";
-const SELECT = "id, name, page_url, process_notes, created_at, updated_at";
+// Links de referência salvos neste aparelho enquanto a migration 0037
+// não roda; sobem sozinhos para a nuvem quando as colunas existirem.
+const LOCAL_REF_KEY = "focoflow:produtos-prontos:referencias:v1";
+const SELECT =
+  "id, name, page_url, process_notes, reference_sales_url, reference_library_url, created_at, updated_at";
+const SELECT_LEGACY = "id, name, page_url, process_notes, created_at, updated_at";
 
 interface FinishedProduct {
   id: string;
   name: string;
   pageUrl: string;
   processNotes: string;
+  referenceSalesUrl: string;
+  referenceLibraryUrl: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -46,6 +53,8 @@ function mapRow(row: Record<string, unknown>): FinishedProduct {
     name: String(row.name ?? ""),
     pageUrl: String(row.page_url ?? ""),
     processNotes: String(row.process_notes ?? ""),
+    referenceSalesUrl: String(row.reference_sales_url ?? ""),
+    referenceLibraryUrl: String(row.reference_library_url ?? ""),
     createdAt: String(row.created_at ?? new Date().toISOString()),
     updatedAt: String(row.updated_at ?? row.created_at ?? new Date().toISOString()),
   };
@@ -60,9 +69,25 @@ function normalizeLocal(raw: unknown): FinishedProduct | null {
     name: String(o.name),
     pageUrl: String(o.pageUrl ?? ""),
     processNotes: String(o.processNotes ?? ""),
+    referenceSalesUrl: String(o.referenceSalesUrl ?? ""),
+    referenceLibraryUrl: String(o.referenceLibraryUrl ?? ""),
     createdAt: String(o.createdAt ?? new Date().toISOString()),
     updatedAt: String(o.updatedAt ?? o.createdAt ?? new Date().toISOString()),
   };
+}
+
+interface MinedOfferRef {
+  id: string;
+  name: string;
+  salesLink: string;
+  libraryLink: string;
+}
+
+function cleanOptionalUrl(raw: string): string | null {
+  const value = raw.trim();
+  if (!value) return "";
+  const withProtocol = /^https?:\/\//i.test(value) ? value : `https://${value}`;
+  return /^https?:\/\/.+\..+/.test(withProtocol) ? withProtocol : null;
 }
 
 export function ProdutosProntosView({
@@ -80,6 +105,11 @@ export function ProdutosProntosView({
   const [name, setName] = useState("");
   const [pageUrl, setPageUrl] = useState("");
   const [processNotes, setProcessNotes] = useState("");
+  const [referenceSalesUrl, setReferenceSalesUrl] = useState("");
+  const [referenceLibraryUrl, setReferenceLibraryUrl] = useState("");
+  const [columnsReady, setColumnsReady] = useState(true);
+  const [minedOffers, setMinedOffers] = useState<MinedOfferRef[]>([]);
+  const [selectedOfferId, setSelectedOfferId] = useState("");
   const [saving, setSaving] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   // Edição rápida do processo direto no card.
@@ -107,6 +137,30 @@ export function ProdutosProntosView({
     }
   }, []);
 
+  const loadLocalRefs = useCallback((): Record<string, { sales: string; library: string }> => {
+    try {
+      const raw = localStorage.getItem(LOCAL_REF_KEY);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+      return parsed && typeof parsed === "object"
+        ? (parsed as Record<string, { sales: string; library: string }>)
+        : {};
+    } catch {
+      return {};
+    }
+  }, []);
+
+  const persistLocalRefs = useCallback(
+    (refs: Record<string, { sales: string; library: string }>) => {
+      try {
+        if (Object.keys(refs).length) localStorage.setItem(LOCAL_REF_KEY, JSON.stringify(refs));
+        else localStorage.removeItem(LOCAL_REF_KEY);
+      } catch {
+        /* armazenamento indisponível: segue sem travar */
+      }
+    },
+    [],
+  );
+
   const toRow = useCallback(
     (p: FinishedProduct) => ({
       id: p.id,
@@ -115,6 +169,8 @@ export function ProdutosProntosView({
       name: p.name,
       page_url: p.pageUrl,
       process_notes: p.processNotes,
+      reference_sales_url: p.referenceSalesUrl,
+      reference_library_url: p.referenceLibraryUrl,
       created_at: p.createdAt,
       updated_at: p.updatedAt,
     }),
@@ -125,11 +181,42 @@ export function ProdutosProntosView({
     let cancelled = false;
     (async () => {
       const supabase = createClient();
-      const { data, error } = await supabase
+      // Ofertas mineradas para o seletor "veio de qual oferta?" — só
+      // dados reais já salvos (página de vendas + Biblioteca).
+      void supabase
+        .from("offers")
+        .select("id, name, link, sales_link")
+        .eq("workspace_id", workspaceId)
+        .order("name", { ascending: true })
+        .then(({ data: offersData }) => {
+          if (cancelled || !offersData) return;
+          setMinedOffers(
+            (offersData as Record<string, unknown>[]).map((o) => ({
+              id: String(o.id),
+              name: String(o.name ?? ""),
+              salesLink: String(o.sales_link ?? ""),
+              libraryLink: String(o.link ?? ""),
+            })),
+          );
+        });
+
+      let { data, error } = await supabase
         .from("finished_products")
         .select(SELECT)
         .eq("workspace_id", workspaceId)
         .order("created_at", { ascending: false });
+      let hasRefColumns = true;
+      if (error) {
+        // Migration 0037 ainda não rodada: lê sem as colunas novas.
+        const legacy = await supabase
+          .from("finished_products")
+          .select(SELECT_LEGACY)
+          .eq("workspace_id", workspaceId)
+          .order("created_at", { ascending: false });
+        data = legacy.data as typeof data;
+        error = legacy.error as typeof error;
+        hasRefColumns = false;
+      }
 
       if (cancelled) return;
       if (error) {
@@ -139,7 +226,41 @@ export function ProdutosProntosView({
         return;
       }
       setCloud(true);
+      setColumnsReady(hasRefColumns);
       let list = ((data ?? []) as Record<string, unknown>[]).map(mapRow);
+      const localRefs = loadLocalRefs();
+      if (hasRefColumns && Object.keys(localRefs).length) {
+        // Colunas criadas: sobe os links de referência guardados aqui.
+        const pending = list
+          .filter((p) => localRefs[p.id] && !p.referenceSalesUrl && !p.referenceLibraryUrl)
+          .map((p) => ({
+            ...p,
+            referenceSalesUrl: localRefs[p.id].sales ?? "",
+            referenceLibraryUrl: localRefs[p.id].library ?? "",
+          }));
+        if (pending.length) {
+          const { error: refError } = await supabase
+            .from("finished_products")
+            .upsert(pending.map(toRow), { onConflict: "id" });
+          if (!refError) {
+            list = list.map((p) => pending.find((x) => x.id === p.id) ?? p);
+            persistLocalRefs({});
+            toast.success("Links de referência enviados para a nuvem.");
+          }
+        } else {
+          persistLocalRefs({});
+        }
+      } else if (!hasRefColumns) {
+        list = list.map((p) =>
+          localRefs[p.id]
+            ? {
+                ...p,
+                referenceSalesUrl: localRefs[p.id].sales ?? "",
+                referenceLibraryUrl: localRefs[p.id].library ?? "",
+              }
+            : p,
+        );
+      }
 
       // Sobe para a nuvem o que foi salvo neste aparelho enquanto a
       // tabela não existia — nada fica preso no aparelho.
@@ -161,7 +282,7 @@ export function ProdutosProntosView({
     return () => {
       cancelled = true;
     };
-  }, [workspaceId, loadLocal, persistLocal, toRow]);
+  }, [workspaceId, loadLocal, loadLocalRefs, persistLocal, persistLocalRefs, toRow]);
 
   async function applyList(
     next: FinishedProduct[],
@@ -177,9 +298,24 @@ export function ProdutosProntosView({
           return false;
         }
       } else if (changed) {
+        const row = toRow(changed) as Record<string, unknown>;
+        if (!columnsReady) {
+          delete row.reference_sales_url;
+          delete row.reference_library_url;
+          const refs = loadLocalRefs();
+          if (changed.referenceSalesUrl || changed.referenceLibraryUrl) {
+            refs[changed.id] = {
+              sales: changed.referenceSalesUrl,
+              library: changed.referenceLibraryUrl,
+            };
+          } else {
+            delete refs[changed.id];
+          }
+          persistLocalRefs(refs);
+        }
         const { error } = await supabase
           .from("finished_products")
-          .upsert(toRow(changed), { onConflict: "id" });
+          .upsert(row, { onConflict: "id" });
         if (error) {
           toast.error("Não consegui salvar na nuvem. Tenta de novo.");
           return false;
@@ -196,6 +332,9 @@ export function ProdutosProntosView({
     setName("");
     setPageUrl("");
     setProcessNotes("");
+    setReferenceSalesUrl("");
+    setReferenceLibraryUrl("");
+    setSelectedOfferId("");
     setEditingId(null);
     setFormOpen(false);
   }
@@ -216,6 +355,16 @@ export function ProdutosProntosView({
       toast.error("O link da página precisa ser um endereço válido.");
       return;
     }
+    const cleanRefSales = cleanOptionalUrl(referenceSalesUrl);
+    if (cleanRefSales === null) {
+      toast.error("O link de referência da página original precisa ser um endereço válido.");
+      return;
+    }
+    const cleanRefLibrary = cleanOptionalUrl(referenceLibraryUrl);
+    if (cleanRefLibrary === null) {
+      toast.error("O link de referência da Biblioteca de Anúncios precisa ser um endereço válido.");
+      return;
+    }
     setSaving(true);
     try {
       const now = new Date().toISOString();
@@ -225,6 +374,8 @@ export function ProdutosProntosView({
         name: cleanName,
         pageUrl: cleanUrl,
         processNotes: processNotes.trim(),
+        referenceSalesUrl: cleanRefSales,
+        referenceLibraryUrl: cleanRefLibrary,
         createdAt: base?.createdAt ?? now,
         updatedAt: now,
       };
@@ -245,6 +396,9 @@ export function ProdutosProntosView({
     setName(product.name);
     setPageUrl(product.pageUrl);
     setProcessNotes(product.processNotes);
+    setReferenceSalesUrl(product.referenceSalesUrl);
+    setReferenceLibraryUrl(product.referenceLibraryUrl);
+    setSelectedOfferId("");
     setFormOpen(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -296,6 +450,9 @@ export function ProdutosProntosView({
               setName("");
               setPageUrl("");
               setProcessNotes("");
+              setReferenceSalesUrl("");
+              setReferenceLibraryUrl("");
+              setSelectedOfferId("");
               setFormOpen(true);
             }
           }}
@@ -313,6 +470,19 @@ export function ProdutosProntosView({
               <code>20261008000036_produtos_prontos.sql</code>) para esta aba salvar na nuvem e
               sincronizar celular e notebook. Por enquanto salva só neste aparelho — e sobe
               sozinho para a nuvem assim que o SQL for rodado.
+            </p>
+          </CardContent>
+        </Card>
+      )}
+      {cloud === true && !columnsReady && (
+        <Card className="border-warning/60 bg-warning/5">
+          <CardContent className="flex items-start gap-3 p-4 text-sm">
+            <CloudOff className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
+            <p>
+              <strong>Falta rodar o SQL no Supabase</strong> (migration{" "}
+              <code>20261008000037_produtos_prontos_referencia.sql</code>) para os links de
+              referência sincronizarem. Por enquanto eles ficam neste aparelho — e sobem
+              sozinhos para a nuvem assim que o SQL for rodado.
             </p>
           </CardContent>
         </Card>
@@ -349,6 +519,52 @@ export function ProdutosProntosView({
                   value={pageUrl}
                   onChange={(e) => setPageUrl(e.target.value)}
                   placeholder="https://..."
+                />
+              </div>
+            </div>
+            {minedOffers.length > 0 && (
+              <div className="space-y-1.5">
+                <Label htmlFor="pronto-oferta">Veio de qual oferta minerada? (preenche os links de referência sozinho)</Label>
+                <select
+                  id="pronto-oferta"
+                  className="h-10 w-full rounded-md border bg-background px-2 text-sm"
+                  value={selectedOfferId}
+                  onChange={(e) => {
+                    setSelectedOfferId(e.target.value);
+                    const offer = minedOffers.find((o) => o.id === e.target.value);
+                    if (offer) {
+                      if (offer.salesLink) setReferenceSalesUrl(offer.salesLink);
+                      if (offer.libraryLink) setReferenceLibraryUrl(offer.libraryLink);
+                      toast.success(`Links de referência de "${offer.name}" preenchidos.`);
+                    }
+                  }}
+                >
+                  <option value="">Nenhuma / vou colar os links na mão</option>
+                  {minedOffers.map((offer) => (
+                    <option key={offer.id} value={offer.id}>
+                      {offer.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="pronto-ref-pagina">Link de referência — página original que você modelou</Label>
+                <Input
+                  id="pronto-ref-pagina"
+                  value={referenceSalesUrl}
+                  onChange={(e) => setReferenceSalesUrl(e.target.value)}
+                  placeholder="https://..."
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="pronto-ref-biblioteca">Link de referência — Biblioteca de Anúncios</Label>
+                <Input
+                  id="pronto-ref-biblioteca"
+                  value={referenceLibraryUrl}
+                  onChange={(e) => setReferenceLibraryUrl(e.target.value)}
+                  placeholder="https://www.facebook.com/ads/library/..."
                 />
               </div>
             </div>
@@ -411,6 +627,27 @@ export function ProdutosProntosView({
                     </a>
                   </Button>
                   <p className="break-all text-xs text-muted-foreground">{product.pageUrl}</p>
+                  {(product.referenceSalesUrl || product.referenceLibraryUrl) && (
+                    <div className="space-y-1.5 rounded-md border border-dashed p-2.5">
+                      <p className="text-xs font-semibold text-muted-foreground">Referência do que você modelou</p>
+                      <div className="flex flex-wrap gap-2">
+                        {product.referenceSalesUrl && (
+                          <Button asChild size="sm" variant="outline">
+                            <a href={product.referenceSalesUrl} target="_blank" rel="noopener noreferrer">
+                              <Link2 className="h-4 w-4" /> Página original
+                            </a>
+                          </Button>
+                        )}
+                        {product.referenceLibraryUrl && (
+                          <Button asChild size="sm" variant="outline">
+                            <a href={product.referenceLibraryUrl} target="_blank" rel="noopener noreferrer">
+                              <BookOpen className="h-4 w-4" /> Biblioteca de Anúncios
+                            </a>
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="space-y-1.5">
                     <Label htmlFor={`processo-${product.id}`}>
