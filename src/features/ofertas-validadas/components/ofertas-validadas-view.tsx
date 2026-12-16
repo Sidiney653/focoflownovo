@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { decodeImportCode, type MuseImportPayload } from "@/lib/offers/import-code";
 import type { Offer } from "@/services/offers.service";
 import { OfertasProntasView } from "@/features/ofertas-prontas/components/ofertas-prontas-view";
+import { ProdutosProntosView } from "@/features/produtos-prontos/components/produtos-prontos-view";
 import {
   createMuseOfferAction, createOfferAction, deleteOfferAction, moveOfferOriginAction,
   recordOfferCountAction, refreshOfferDataAction, toggleOfferApprovedAction,
@@ -57,7 +58,7 @@ function isEscalada(o: Offer): boolean {
 
 // Sub-abas: Todas / Minhas (ele cadastra) / Do Muse / Ofertas Validadas
 // (ofertas aprovadas e modeladas, com página, copies e criativos).
-type Tab = "todas" | "minhas" | "muse" | "aprovadas";
+type Tab = "todas" | "minhas" | "muse" | "aprovadas" | "prontos";
 
 const COUNTRIES = [
   { value: "BR", label: "Brasil" },
@@ -118,6 +119,7 @@ export function OfertasValidadasView({
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("aba") === "validadas" || params.get("aba") === "aprovadas") setTab("aprovadas");
+    if (params.get("aba") === "prontos") setTab("prontos");
     const code = params.get("importar");
     if (!code) return;
     const payload = decodeImportCode(code);
@@ -325,6 +327,7 @@ export function OfertasValidadasView({
           <TabsTrigger value="minhas">Minhas ({offers.filter((o) => o.origin === "minhas" && !o.approved).length})</TabsTrigger>
           <TabsTrigger value="muse">Do Muse ({offers.filter((o) => o.origin === "muse" && !o.approved).length})</TabsTrigger>
           <TabsTrigger value="aprovadas">Ofertas Aprovadas ({counts.aprovadas})</TabsTrigger>
+          <TabsTrigger value="prontos">Produtos Prontos</TabsTrigger>
         </TabsList>
       </Tabs>
 
@@ -334,7 +337,7 @@ export function OfertasValidadasView({
           Desaprovar devolve a oferta para a aba de origem.
         </p>
       )}
-      {(
+      {tab !== "prontos" && (
         <>
 
       {pendingImport && (
@@ -805,6 +808,10 @@ export function OfertasValidadasView({
 
       {tab === "aprovadas" && (
         <OfertasProntasView workspaceId={workspaceId} userId={userId} embedded />
+      )}
+
+      {tab === "prontos" && (
+        <ProdutosProntosView workspaceId={workspaceId} userId={userId} />
       )}
 
       <ConfirmDialog
