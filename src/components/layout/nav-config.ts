@@ -1,6 +1,6 @@
 import {
   BarChart3, Brain, CalendarRange, CheckSquare, Clapperboard, CreditCard, LayoutDashboard, NotebookPen,
-  Radar, Repeat, Settings, Target, Timer, Users, Wallet, Briefcase, BadgeCheck, Workflow, Megaphone, type LucideIcon,
+  Repeat, Settings, Target, Timer, Users, Wallet, Briefcase, Workflow, Megaphone, type LucideIcon,
 } from "lucide-react";
 
 export interface NavItem {
@@ -21,9 +21,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Finanças", href: "/financas", icon: Wallet, available: true },
   { label: "Dívidas", href: "/dividas", icon: CreditCard, available: true },
   { label: "Central do Gestor", href: "/central-do-gestor", icon: Briefcase, available: true },
-  { label: "Ofertas Mineradas", href: "/ofertas-validadas", icon: BadgeCheck, available: true },
   { label: "Mapa de Funil", href: "/mapa-de-funil", icon: Workflow, available: true },
-  { label: "Radar de Anúncios", href: "/radar", icon: Radar, available: true },
   { label: "Metas", href: "/metas", icon: Target, available: true },
   { label: "Criação de Conteúdo", href: "/conteudo", icon: Clapperboard, available: true },
   { label: "Planejamento", href: "/planejamento", icon: CalendarRange, available: true },

@@ -93,8 +93,7 @@ export function NotificationBell({ userId }: { userId: string }) {
   function openNotification(n: AppNotification) {
     if (!n.read_at) markRead([n.id]);
     setOpen(false);
-    if (n.type === "radar_digest") router.push("/radar");
-    else if (n.task_id) router.push(`/tarefas?tarefa=${n.task_id}`);
+    if (n.task_id) router.push(`/tarefas?tarefa=${n.task_id}`);
     else router.push("/dashboard");
   }
 
